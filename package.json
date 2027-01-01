@@ -1,0 +1,33 @@
+{
+  "name": "komari-theme-shittim",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Custom theme for Komari server monitor",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b --pretty false",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "validate": "node scripts/validate-theme.mjs",
+    "pack": "npm run build && npm run validate && node scripts/pack.mjs",
+    "sim:nodes": "node scripts/sim-nodes.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.6",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "flag-icons": "^7.10.0",
+    "jszip": "^3.10.1",
+    "tailwindcss": "^4.0.6",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

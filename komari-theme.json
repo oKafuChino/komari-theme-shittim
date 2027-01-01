@@ -1,0 +1,509 @@
+{
+  "name": {
+    "zh-CN": "Shittim 主题（蔚蓝档案风格）",
+    "en": "Shittim Theme (Blue Archive Style)"
+  },
+  "short": "Shittim",
+  "description": {
+    "zh-CN": "基于蔚蓝档案 / 什亭之匣视觉语言的 Komari 探针监控主题",
+    "en": "A Blue Archive / Shittim Chest inspired theme for Komari monitor"
+  },
+  "version": "0.1.0",
+  "author": "KafuChino",
+  "configuration": {
+    "type": "managed",
+    "name": {
+      "zh-CN": "主题设置",
+      "en": "Theme Settings"
+    },
+    "data": [
+      {
+        "name": {
+          "zh-CN": "站点与布局",
+          "en": "Site & Layout"
+        },
+        "type": "title"
+      },
+      {
+        "key": "customTitle",
+        "name": {
+          "zh-CN": "自定义副标题",
+          "en": "Custom Subtitle"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "顶栏站点名下方副标题；留空则使用 Komari 站点描述",
+          "en": "Subtitle under the site name; leave empty to use the Komari description"
+        }
+      },
+      {
+        "key": "defaultView",
+        "name": {
+          "zh-CN": "默认节点视图",
+          "en": "Default Node View"
+        },
+        "type": "select",
+        "options": "grid,list,table",
+        "default": "grid",
+        "help": {
+          "zh-CN": "节点列表默认展示方式（grid 卡片网格 / list 平直列表 / table 密集表格）",
+          "en": "Default layout for the node list"
+        }
+      },
+      {
+        "key": "defaultDensity",
+        "name": {
+          "zh-CN": "排版密度",
+          "en": "Layout Density"
+        },
+        "type": "select",
+        "options": "comfortable,compact",
+        "default": "comfortable",
+        "help": {
+          "zh-CN": "卡片与列表的默认信息密度（compact 紧凑模式会隐藏趋势图与标签）",
+          "en": "Default spacing density (compact hides ping trends and tags on cards)"
+        }
+      },
+      {
+        "key": "contentWidth",
+        "name": {
+          "zh-CN": "主内容区宽度",
+          "en": "Content Width"
+        },
+        "type": "select",
+        "options": "normal,wide,full",
+        "default": "wide",
+        "help": {
+          "zh-CN": "控制主内容区最大宽度：normal 1280px / wide 1620px（默认）/ full 96% 铺满",
+          "en": "Max width of main content container"
+        }
+      },
+      {
+        "key": "showSummaryStrip",
+        "name": {
+          "zh-CN": "显示集群概览条",
+          "en": "Show Summary Strip"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "在页面顶部展示状态横幅与在线率、CPU、内存、吞吐汇总卡片",
+          "en": "Show top status banner and aggregate KPI cards"
+        }
+      },
+      {
+        "key": "showAdminLink",
+        "name": {
+          "zh-CN": "显示管理面板入口",
+          "en": "Show Admin Panel Button"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "是否在顶栏右侧显示跳转 /admin 的「管理面板」快捷按钮",
+          "en": "Show quick link button to /admin in the top bar"
+        }
+      },
+      {
+        "key": "showThemeToggle",
+        "name": {
+          "zh-CN": "显示明暗切换按钮",
+          "en": "Show Theme Toggle"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "是否在顶栏显示切换「阿罗娜亮色 / 普拉娜暗色」的快捷按钮",
+          "en": "Show quick light/dark (Arona/Plana) toggle in the top bar"
+        }
+      },
+      {
+        "key": "footerText",
+        "name": {
+          "zh-CN": "自定义页脚文字",
+          "en": "Custom Footer Text"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "追加或展示在页面底部的文字；留空则仅显示默认版权信息",
+          "en": "Optional text shown at the bottom of the page"
+        }
+      },
+      {
+        "name": {
+          "zh-CN": "节点与数据",
+          "en": "Nodes & Data"
+        },
+        "type": "title"
+      },
+      {
+        "key": "showOfflineNodes",
+        "name": {
+          "zh-CN": "显示离线节点",
+          "en": "Show Offline Nodes"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "是否在首页列表中显示离线服务器",
+          "en": "Whether to show offline servers on the dashboard"
+        }
+      },
+      {
+        "key": "showNodeTags",
+        "name": {
+          "zh-CN": "显示节点标签",
+          "en": "Show Node Tags"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "在卡片与平直列表中展示节点 tags 标签",
+          "en": "Display node tag chips on cards and list rows"
+        }
+      },
+      {
+        "key": "defaultSort",
+        "name": {
+          "zh-CN": "默认排序字段",
+          "en": "Default Sort"
+        },
+        "type": "select",
+        "options": "weight,name,cpu,ram,disk,netIn,netOut,uptime",
+        "default": "weight",
+        "help": {
+          "zh-CN": "节点列表初始排序方式（weight 默认权重 / name 名称 / cpu / ram / disk / netIn / netOut / uptime）",
+          "en": "Initial sort order for the node list"
+        }
+      },
+      {
+        "key": "refreshInterval",
+        "name": {
+          "zh-CN": "HTTP 轮询间隔（秒）",
+          "en": "HTTP Polling Interval (s)"
+        },
+        "type": "number",
+        "default": 5,
+        "help": {
+          "zh-CN": "当 WebSocket 不可用时，使用 HTTP RPC 轮询的回退间隔秒数（最低 2 秒）",
+          "en": "Fallback HTTP RPC polling interval in seconds when WebSocket is unavailable"
+        }
+      },
+      {
+        "name": {
+          "zh-CN": "延迟与丢包趋势",
+          "en": "Latency & Loss Trends"
+        },
+        "type": "title"
+      },
+      {
+        "key": "showPingTrend",
+        "name": {
+          "zh-CN": "显示延迟与丢包趋势",
+          "en": "Show Latency & Loss Trend"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "关闭后不在卡片和详情页拉取或展示 Ping 探测趋势图",
+          "en": "Fetch and render ping latency & packet loss charts"
+        }
+      },
+      {
+        "key": "pingTask1",
+        "name": {
+          "zh-CN": "测试点 1",
+          "en": "Test Point 1"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "填写 Komari Ping 任务名称关键词或任务 ID（留空则自动选取）",
+          "en": "Ping task name keyword or ID (leave empty to auto-pick)"
+        }
+      },
+      {
+        "key": "pingTask2",
+        "name": {
+          "zh-CN": "测试点 2",
+          "en": "Test Point 2"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "填写 Komari Ping 任务名称关键词或任务 ID（留空则自动选取）",
+          "en": "Ping task name keyword or ID (leave empty to auto-pick)"
+        }
+      },
+      {
+        "key": "pingTask3",
+        "name": {
+          "zh-CN": "测试点 3",
+          "en": "Test Point 3"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "填写 Komari Ping 任务名称关键词或任务 ID（留空则自动选取）",
+          "en": "Ping task name keyword or ID (leave empty to auto-pick)"
+        }
+      },
+      {
+        "key": "pingHours",
+        "name": {
+          "zh-CN": "趋势时间窗口（小时）",
+          "en": "Trend Window (hours)"
+        },
+        "type": "number",
+        "default": 1,
+        "help": {
+          "zh-CN": "节点卡片延迟与丢包曲线回溯的小时数（1–24）",
+          "en": "Lookback window in hours for latency & loss sparklines (1–24)"
+        }
+      },
+      {
+        "key": "pingRefreshInterval",
+        "name": {
+          "zh-CN": "探测刷新间隔（秒）",
+          "en": "Ping Refresh Interval (s)"
+        },
+        "type": "number",
+        "default": 60,
+        "help": {
+          "zh-CN": "后台定期拉取延迟与丢包趋势数据的间隔秒数（最低 15 秒）",
+          "en": "Interval in seconds to refresh ping records (minimum 15s)"
+        }
+      },
+      {
+        "name": {
+          "zh-CN": "视觉与动效",
+          "en": "Visual & Effects"
+        },
+        "type": "title"
+      },
+      {
+        "key": "colorMode",
+        "name": {
+          "zh-CN": "主题明暗模式",
+          "en": "Color Mode"
+        },
+        "type": "select",
+        "options": "light,dark,auto",
+        "default": "light",
+        "help": {
+          "zh-CN": "light 阿罗娜亮色（默认）/ dark 普拉娜暗色 / auto 跟随系统偏好",
+          "en": "light (Arona), dark (Plana), or auto (follow system)"
+        }
+      },
+      {
+        "key": "enableClickFx",
+        "name": {
+          "zh-CN": "启用点击光效",
+          "en": "Enable Click Effects"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "使用原版 ba-click-fx 点击粒子与拖尾光效（自动尊重系统减少动态效果设置）",
+          "en": "Enable upstream ba-click-fx pointer effects"
+        }
+      },
+      {
+        "key": "clickFxIntensity",
+        "name": {
+          "zh-CN": "点击光效强度",
+          "en": "Click Effects Intensity"
+        },
+        "type": "select",
+        "options": "whisper,subtle,standard",
+        "default": "subtle",
+        "help": {
+          "zh-CN": "默认「轻盈」柔和档位；whisper 为极柔无拖尾，standard 为接近原版强度",
+          "en": "Default subtle intensity for monitoring dashboards"
+        }
+      },
+      {
+        "key": "enableBgMotion",
+        "name": {
+          "zh-CN": "背景几何呼吸",
+          "en": "Background Polygon Motion"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "开启浅蓝几何底纹的反相透明度交替动画",
+          "en": "Enable subtle counter-phase polygon breathing in the background"
+        }
+      },
+      {
+        "key": "enableSakura",
+        "name": {
+          "zh-CN": "樱花粒子飘落",
+          "en": "Falling Sakura Petals"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "在浅蓝背景层飘落轻柔的樱花花瓣（自动尊重系统减少动态效果设置）",
+          "en": "Show gentle falling sakura petals in the background layer"
+        }
+      },
+      {
+        "key": "sakuraDensity",
+        "name": {
+          "zh-CN": "樱花飘落密度",
+          "en": "Sakura Density"
+        },
+        "type": "select",
+        "options": "light,medium,dense",
+        "default": "medium",
+        "help": {
+          "zh-CN": "控制樱花花瓣数量：light 稀疏 / medium 适中（默认）/ dense 繁密",
+          "en": "Density level for falling sakura petals"
+        }
+      },
+      {
+        "key": "enableCursors",
+        "name": {
+          "zh-CN": "蔚蓝档案鼠标指针",
+          "en": "Blue Archive Cursors"
+        },
+        "type": "switch",
+        "default": true,
+        "help": {
+          "zh-CN": "启用主题内置的 SVG 鼠标指针样式",
+          "en": "Enable custom Blue Archive SVG cursors"
+        }
+      },
+      {
+        "key": "bootTransition",
+        "name": {
+          "zh-CN": "启动转场动画",
+          "en": "Boot Transition"
+        },
+        "type": "select",
+        "options": "auto,arona,plana,off",
+        "default": "auto",
+        "help": {
+          "zh-CN": "auto 随明暗自动切换（亮色阿罗娜/暗色普拉娜）；也可手动指定 arona / plana / off",
+          "en": "auto matches color mode (Arona light / Plana dark), or force arona/plana/off"
+        }
+      },
+      {
+        "name": {
+          "zh-CN": "自定义背景",
+          "en": "Custom Background"
+        },
+        "type": "title"
+      },
+      {
+        "key": "bgType",
+        "name": {
+          "zh-CN": "背景类型",
+          "en": "Background Type"
+        },
+        "type": "select",
+        "options": "auto,image,video",
+        "default": "auto",
+        "help": {
+          "zh-CN": "auto 根据地址自动识别图片或视频；无后缀的视频直链可手动设为 video",
+          "en": "auto detects image/video from URL; set video explicitly for extensionless video links"
+        }
+      },
+      {
+        "key": "bgUrl",
+        "name": {
+          "zh-CN": "自定义背景地址",
+          "en": "Custom Background URL"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "支持图片或视频的 HTTP(S) 链接、站内相对路径（如 /bg.mp4）或 data URI；留空使用内置默认背景",
+          "en": "HTTP(S) URL, relative path (e.g. /bg.mp4), or data URI for an image/video; leave empty for default"
+        }
+      },
+      {
+        "key": "bgDarkUrl",
+        "name": {
+          "zh-CN": "暗色模式背景地址",
+          "en": "Dark Mode Background URL"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "普拉娜暗色模式专用图片或视频地址（可选，留空则共用上方背景地址）",
+          "en": "Optional image/video URL used in Plana dark mode; falls back to Custom Background URL"
+        }
+      },
+      {
+        "key": "bgPosition",
+        "name": {
+          "zh-CN": "背景对齐位置",
+          "en": "Background Position"
+        },
+        "type": "select",
+        "options": "center,top,bottom,left,right",
+        "default": "center",
+        "help": {
+          "zh-CN": "裁剪缩放时的对齐基准（例如人物壁纸可选 top 避免裁掉头部）",
+          "en": "Focal alignment when cropping with cover"
+        }
+      },
+      {
+        "key": "bgOverlayOpacity",
+        "name": {
+          "zh-CN": "背景遮罩浓度（%）",
+          "en": "Background Overlay Opacity (%)"
+        },
+        "type": "number",
+        "default": 18,
+        "help": {
+          "zh-CN": "叠加在背景之上的半透明柔光/暗幕遮罩浓度（0–85），提升前景文字可读性",
+          "en": "Scrim opacity over the custom background (0–85%) for readability"
+        }
+      },
+      {
+        "key": "bgBlur",
+        "name": {
+          "zh-CN": "背景模糊（px）",
+          "en": "Background Blur (px)"
+        },
+        "type": "number",
+        "default": 0,
+        "help": {
+          "zh-CN": "自定义背景的高斯模糊强度（0–24 px，0 表示保持清晰原图/原视频）",
+          "en": "Gaussian blur radius in pixels for the custom background (0–24)"
+        }
+      },
+      {
+        "key": "bgCardOpacity",
+        "name": {
+          "zh-CN": "卡片不透明度（%）",
+          "en": "Card Opacity (%)"
+        },
+        "type": "number",
+        "default": 88,
+        "help": {
+          "zh-CN": "仅在启用自定义背景时生效，控制卡片、顶栏与面板的不透明度（40–100%）",
+          "en": "Opacity of cards, top bar, and panels when a custom background is active (40–100%)"
+        }
+      },
+      {
+        "key": "bgKeepPolygons",
+        "name": {
+          "zh-CN": "保留几何呼吸纹理",
+          "en": "Keep Polygon Overlay"
+        },
+        "type": "switch",
+        "default": false,
+        "help": {
+          "zh-CN": "启用自定义背景时是否继续叠加内置浅蓝几何呼吸纹层（默认关闭以免画面发灰）",
+          "en": "Keep the subtle breathing polygon light overlay on top of the custom background"
+        }
+      }
+    ]
+  }
+}

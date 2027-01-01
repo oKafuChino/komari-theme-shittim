@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="shBlue" x1="0" y1="0" x2=".85" y2="1">
+    <stop stop-color="#a2efff"/>
+    <stop offset="1" stop-color="#36b7ed"/>
+  </linearGradient>
+  <linearGradient id="shCyan" x1="0" y1="0" x2=".9" y2="1">
+    <stop stop-color="#e7fdff"/>
+    <stop offset=".55" stop-color="#8eeaff"/>
+    <stop offset="1" stop-color="#49c8f2"/>
+  </linearGradient>
+  <linearGradient id="shGold" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#fff199"/>
+    <stop offset="1" stop-color="#ffd340"/>
+  </linearGradient>
+</defs>
+
+<!-- Nodes / Server Console -->
+<symbol id="nav-nodes" viewBox="0 0 64 64">
+  <rect x="9" y="10" width="46" height="19" rx="3" fill="#fff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="14" y="14" width="22" height="11" rx="1.5" fill="url(#shBlue)"/>
+  <circle cx="44" cy="19.5" r="3" fill="#72daff" stroke="#467a99" stroke-width="1.6"/>
+  <circle cx="50" cy="19.5" r="1.8" fill="#ffd340"/>
+  <rect x="9" y="34" width="46" height="19" rx="3" fill="#fff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="14" y="38" width="22" height="11" rx="1.5" fill="url(#shCyan)"/>
+  <circle cx="44" cy="43.5" r="3" fill="#72daff" stroke="#467a99" stroke-width="1.6"/>
+  <circle cx="50" cy="43.5" r="1.8" fill="#ffd340"/>
+  <path d="M18 19.5h14M18 43.5h14" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+</symbol>
+
+<!-- Telemetry / Live Waveform -->
+<symbol id="nav-telemetry" viewBox="0 0 64 64">
+  <rect x="8" y="12" width="48" height="38" rx="4" fill="#fff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="13" y="17" width="38" height="28" rx="2" fill="url(#shCyan)" opacity=".45"/>
+  <path d="M13 33h8l4.5-10 6.5 17 5-12 4 5h10" fill="none" stroke="#2d4c72" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="25.5" cy="23" r="2.8" fill="#72daff" stroke="#467a99" stroke-width="1.6"/>
+  <circle cx="37" cy="28" r="2.8" fill="#ffd340" stroke="#467a99" stroke-width="1.4"/>
+  <path d="M22 55h20" stroke="#467a99" stroke-width="3" stroke-linecap="round"/>
+</symbol>
+
+<!-- Groups / Layered Clusters -->
+<symbol id="nav-groups" viewBox="0 0 64 64">
+  <path d="M10 23 32 11l22 12-22 12z" fill="url(#shCyan)" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M10 23v14l22 12V35z" fill="#fff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M54 23v14L32 49V35z" fill="#eaf4ff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M10 30 32 42l22-12" fill="none" stroke="#49c8f2" stroke-width="2"/>
+  <path d="M20 22.5 32 29l12-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+</symbol>
+
+<!-- Settings / Console Sliders -->
+<symbol id="nav-settings" viewBox="0 0 64 64">
+  <rect x="9" y="13" width="46" height="38" rx="4" fill="#fff" stroke="#467a99" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M17 24h30M17 32h30M17 40h30" stroke="#85adc2" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M17 24h9M17 32h22M17 40h13" stroke="#42c0e8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="26" cy="24" r="5" fill="url(#shBlue)" stroke="#467a99" stroke-width="2"/>
+  <circle cx="39" cy="32" r="5" fill="url(#shBlue)" stroke="#467a99" stroke-width="2"/>
+  <circle cx="30" cy="40" r="5" fill="url(#shBlue)" stroke="#467a99" stroke-width="2"/>
+</symbol>
+
+<!-- Summary Accent Badge: Shittim Chest Tablet -->
+<symbol id="icon-shittim" viewBox="0 0 64 64">
+  <rect x="10" y="8" width="44" height="48" rx="5" fill="#fff" stroke="#467a99" stroke-width="2.2"/>
+  <rect x="15" y="14" width="34" height="32" rx="2.5" fill="url(#shBlue)"/>
+  <path d="M15 28 38 14h11v6L24 46h-9z" fill="#fff" opacity=".32"/>
+  <circle cx="32" cy="30" r="8" fill="none" stroke="#fff" stroke-width="2.4"/>
+  <path d="M32 19v22M21 30h22" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".8"/>
+  <circle cx="32" cy="51" r="2.2" fill="#467a99"/>
+</symbol>
+
+<!-- Metric Icon: CPU Microchip -->
+<symbol id="metric-cpu" viewBox="0 0 64 64">
+  <path d="M22 6v9M32 6v9M42 6v9M22 49v9M32 49v9M42 49v9M6 22h9M6 32h9M6 42h9M49 22h9M49 32h9M49 42h9" stroke="#467a99" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="14" y="14" width="36" height="36" rx="5" fill="#fff" stroke="#467a99" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="21" y="21" width="22" height="22" rx="3" fill="url(#shBlue)" stroke="#467a99" stroke-width="2"/>
+  <path d="M21 32 32 21h7L21 39z" fill="#fff" opacity=".55"/>
+  <circle cx="43" cy="21" r="2.2" fill="#ffd340" stroke="#467a99" stroke-width="1"/>
+</symbol>
+
+<!-- Metric Icon: RAM Memory Module -->
+<symbol id="metric-ram" viewBox="0 0 64 64">
+  <rect x="6" y="16" width="52" height="26" rx="4" fill="#fff" stroke="#467a99" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="12" y="22" width="9" height="14" rx="1.5" fill="url(#shBlue)" stroke="#467a99" stroke-width="1.8"/>
+  <rect x="27.5" y="22" width="9" height="14" rx="1.5" fill="url(#shBlue)" stroke="#467a99" stroke-width="1.8"/>
+  <rect x="43" y="22" width="9" height="14" rx="1.5" fill="url(#shCyan)" stroke="#467a99" stroke-width="1.8"/>
+  <path d="M13 42v6M21 42v6M29 42v6M37 42v6M45 42v6M51 42v6" stroke="#2d4c72" stroke-width="3" stroke-linecap="round"/>
+  <path d="M14 42v5M30 42v5M46 42v5" stroke="#ffd340" stroke-width="1.6" stroke-linecap="round"/>
+</symbol>
+
+<!-- Metric Icon: Disk / SSD Drive -->
+<symbol id="metric-disk" viewBox="0 0 64 64">
+  <path d="M12 14h40l6 24v12a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V38z" fill="#fff" stroke="#467a99" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M14 17h36l4.5 19H9.5z" fill="url(#shCyan)" stroke="#467a99" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="12" y="42" width="40" height="6" rx="2" fill="#eaf4ff"/>
+  <circle cx="46" cy="45" r="2.8" fill="url(#shGold)" stroke="#467a99" stroke-width="1.2"/>
+  <path d="M15 45h16" stroke="#467a99" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M16 25h16l-6 7h-10z" fill="#fff" opacity=".65"/>
+</symbol>
+
+<!-- Metric Icon: Swap Dual Exchange -->
+<symbol id="metric-swap" viewBox="0 0 64 64">
+  <rect x="8" y="10" width="48" height="44" rx="6" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <rect x="13" y="15" width="38" height="34" rx="3" fill="url(#shCyan)" opacity=".45"/>
+  <path d="M19 25h24m-7-7 7 7-7 7" fill="none" stroke="#2d4c72" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M45 39H21m7-7-7 7 7 7" fill="none" stroke="#24a4db" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+
+<!-- Metric Icon: Network Bidirectional -->
+<symbol id="metric-net" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="23" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <circle cx="32" cy="32" r="17" fill="url(#shCyan)" opacity=".4"/>
+  <path d="M23 18v24m0 0-7-7m7 7 7-7" fill="none" stroke="#24a4db" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M41 46V22m0 0-7 7m7-7 7 7" fill="none" stroke="#2d4c72" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</symbol>
+
+<!-- Metric Icon: Online Nodes Stack -->
+<symbol id="metric-online" viewBox="0 0 64 64">
+  <rect x="9" y="12" width="46" height="17" rx="3.5" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <rect x="14" y="16.5" width="24" height="8" rx="2" fill="url(#shBlue)"/>
+  <circle cx="46" cy="20.5" r="3.4" fill="#2dd4bf" stroke="#467a99" stroke-width="1.5"/>
+  <rect x="9" y="35" width="46" height="17" rx="3.5" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <rect x="14" y="39.5" width="24" height="8" rx="2" fill="url(#shCyan)"/>
+  <circle cx="46" cy="43.5" r="3.4" fill="url(#shGold)" stroke="#467a99" stroke-width="1.5"/>
+</symbol>
+
+<!-- Metric Icon: Uptime Clock -->
+<symbol id="metric-uptime" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="23" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <path d="M32 32V15a17 17 0 0 1 15 9z" fill="url(#shBlue)" opacity=".85"/>
+  <circle cx="32" cy="32" r="3" fill="#ffd340" stroke="#467a99" stroke-width="1.5"/>
+  <path d="M32 32V18M32 32l11 6" fill="none" stroke="#2d4c72" stroke-width="3.2" stroke-linecap="round"/>
+</symbol>
+</svg>
