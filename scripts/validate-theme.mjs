@@ -51,13 +51,32 @@ if (!fs.existsSync(manifestPath)) {
     }
 
     if (
+      manifest.version !== undefined &&
+      (typeof manifest.version !== "string" ||
+        !/^[0-9A-Za-z._+-]+$/.test(manifest.version.trim()) ||
+        manifest.version.includes(".."))
+    ) {
+      fail('Field "version" must be a valid version string without path segments.');
+    }
+
+    if (
       typeof manifest.preview === "string" &&
       manifest.preview.trim() !== "" &&
       !/^https?:\/\//i.test(manifest.preview)
     ) {
-      const previewPath = path.join(root, manifest.preview);
-      if (!fs.existsSync(previewPath)) {
-        fail(`Local preview file "${manifest.preview}" does not exist.`);
+      const trimmedPreview = manifest.preview.trim();
+      const resolvedRoot = path.resolve(root);
+      const previewPath = path.resolve(resolvedRoot, trimmedPreview);
+      const relPreview = path.relative(resolvedRoot, previewPath);
+      if (
+        path.isAbsolute(trimmedPreview) ||
+        !relPreview ||
+        relPreview.startsWith("..") ||
+        path.isAbsolute(relPreview)
+      ) {
+        fail(`Local preview path "${manifest.preview}" must stay inside the repository root.`);
+      } else if (!fs.existsSync(previewPath) || !fs.lstatSync(previewPath).isFile()) {
+        fail(`Local preview file "${manifest.preview}" does not exist or is not a regular file.`);
       }
     }
 
@@ -71,18 +90,46 @@ if (!fs.existsSync(manifestPath)) {
           fail('Field "configuration.data" must be an array when type is "managed".');
         } else {
           const validItemTypes = new Set(["title", "switch", "string", "number", "select"]);
+          const seenKeys = new Set();
           for (const [index, item] of cfg.data.entries()) {
             if (!item || typeof item !== "object" || !validItemTypes.has(item.type)) {
               fail(`configuration.data[${index}].type is invalid.`);
               continue;
             }
-            if (item.type !== "title" && (typeof item.key !== "string" || !item.key.trim())) {
-              fail(`configuration.data[${index}].key is required for type "${item.type}".`);
+            if (item.type !== "title") {
+              if (typeof item.key !== "string" || !item.key.trim()) {
+                fail(`configuration.data[${index}].key is required for type "${item.type}".`);
+              } else {
+                const key = item.key.trim();
+                if (seenKeys.has(key)) {
+                  fail(`configuration.data[${index}].key "${key}" is duplicated.`);
+                }
+                seenKeys.add(key);
+              }
             }
-            if (item.type === "select" && (typeof item.options !== "string" || !item.options.trim())) {
-              fail(
-                `configuration.data[${index}].options must be a comma-separated string for type "select".`,
-              );
+            if (item.type === "select") {
+              if (typeof item.options !== "string" || !item.options.trim()) {
+                fail(
+                  `configuration.data[${index}].options must be a comma-separated string for type "select".`,
+                );
+              } else if (item.default !== undefined) {
+                const opts = item.options
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                if (!opts.includes(String(item.default))) {
+                  fail(
+                    `configuration.data[${index}].default "${item.default}" is not in options "${item.options}".`,
+                  );
+                }
+              }
+            }
+            if (
+              item.type === "number" &&
+              item.default !== undefined &&
+              (typeof item.default !== "number" || !Number.isFinite(item.default))
+            ) {
+              fail(`configuration.data[${index}].default must be a finite number.`);
             }
           }
         }

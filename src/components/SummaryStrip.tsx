@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { NodeWithStatus } from "@/types/komari";
 import { formatBytes, formatClock } from "@/utils/format";
 
@@ -6,17 +6,16 @@ interface SummaryStripProps {
   items: NodeWithStatus[];
   lastUpdated: Date | null;
   ready?: boolean;
-  forceReplay?: boolean;
+  privacyMode?: boolean;
 }
 
 const WEEKDAYS_ZH = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 const GREETING_TEXT = "欢迎连接什亭之匣~";
 const GREETING_TYPED_SESSION_KEY = "shittim-greeting-typed-v1";
 
-function shouldSkipInitialTyping(forceReplay: boolean): boolean {
+function shouldSkipInitialTyping(): boolean {
   if (typeof window === "undefined") return false;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
-  if (forceReplay) return false;
   try {
     return window.sessionStorage.getItem(GREETING_TYPED_SESSION_KEY) === "1";
   } catch {
@@ -31,17 +30,54 @@ function formatFullDateZh(date: Date): string {
   return `${y}年${m}月${d}日 · ${WEEKDAYS_ZH[date.getDay()]}`;
 }
 
-export function SummaryStrip({ items, ready = true, forceReplay = false }: SummaryStripProps) {
+/** Isolated 1Hz clock leaf so ticking seconds never re-render the rest of the banner. */
+const LiveClockMeta = memo(function LiveClockMeta() {
   const [now, setNow] = useState(() => new Date());
-  const [typedLen, setTypedLen] = useState(() =>
-    shouldSkipInitialTyping(forceReplay) ? GREETING_TEXT.length : 0,
-  );
-  const [typingDone, setTypingDone] = useState(() => typedLen >= GREETING_TEXT.length);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  return (
+    <>
+      <div className="sh-greeting-top-meta">
+        <svg
+          className="ba-motifs sh-greeting-motifs"
+          viewBox="0 0 72 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 12 12 4l4 8Z" />
+          <path d="M25 5l6 6m0-6-6 6" />
+          <path d="M44 4v8m-4-4h8" />
+          <circle cx="62" cy="8" r="4" />
+        </svg>
+        <span className="sh-greeting-date">{formatFullDateZh(now)}</span>
+      </div>
+
+      <div className="sh-greeting-clock-plate">
+        <time className="sh-greeting-clock" dateTime={now.toISOString()}>
+          {formatClock(now)}
+        </time>
+      </div>
+    </>
+  );
+});
+
+export const SummaryStrip = memo(function SummaryStrip({
+  items,
+  ready = true,
+  privacyMode = false,
+}: SummaryStripProps) {
+  const [typedLen, setTypedLen] = useState(() =>
+    shouldSkipInitialTyping() ? GREETING_TEXT.length : 0,
+  );
+  const [typingDone, setTypingDone] = useState(() => typedLen >= GREETING_TEXT.length);
 
   useEffect(() => {
     if (!ready) return;
@@ -81,7 +117,6 @@ export function SummaryStrip({ items, ready = true, forceReplay = false }: Summa
 
   return (
     <section className="sh-greeting-banner" aria-label="欢迎与集群总览">
-      {/* Authentic BA decorative layers: diagonal right triangle fade & pale bottom-left foot */}
       <img
         src="./ba/background/Image_AngleBtn_Deco.png"
         alt=""
@@ -108,13 +143,17 @@ export function SummaryStrip({ items, ready = true, forceReplay = false }: Summa
           </span>
         </div>
 
-        <h2 className="sh-greeting-title" aria-label={GREETING_TEXT}>
-          <span className="sh-typing-ghost" aria-hidden="true">
-            {GREETING_TEXT}
-          </span>
-          <span className="sh-typing-live" aria-hidden="true">
+        <h2 className="sh-greeting-title">
+          {typedLen < GREETING_TEXT.length ? (
+            <span
+              className="sh-typing-ghost"
+              data-text={GREETING_TEXT}
+              aria-hidden="true"
+            />
+          ) : null}
+          <span className="sh-typing-live">
             {GREETING_TEXT.slice(0, typedLen)}
-            {!typingDone ? <span className="sh-typing-caret" /> : null}
+            {!typingDone ? <span className="sh-typing-caret" aria-hidden="true" /> : null}
           </span>
         </h2>
 
@@ -122,43 +161,22 @@ export function SummaryStrip({ items, ready = true, forceReplay = false }: Summa
       </div>
 
       <div className="sh-greeting-right">
-        <div className="sh-greeting-top-meta">
-          <svg
-            className="ba-motifs sh-greeting-motifs"
-            viewBox="0 0 72 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M8 12 12 4l4 8Z" />
-            <path d="M25 5l6 6m0-6-6 6" />
-            <path d="M44 4v8m-4-4h8" />
-            <circle cx="62" cy="8" r="4" />
-          </svg>
-          <span className="sh-greeting-date">{formatFullDateZh(now)}</span>
-        </div>
+        <LiveClockMeta />
 
-        <div className="sh-greeting-clock-plate">
-          <time className="sh-greeting-clock" dateTime={now.toISOString()}>
-            {formatClock(now)}
-          </time>
-        </div>
-
-        <div className="sh-greeting-traffic">
-          <span>
-            <b>↑</b> 累计上行 {formatBytes(totalUp, 1)}
-          </span>
-          <span className="sh-greeting-traffic__sep" aria-hidden="true">
-            /
-          </span>
-          <span>
-            <b>↓</b> 累计下行 {formatBytes(totalDown, 1)}
-          </span>
-        </div>
+        {privacyMode ? null : (
+          <div className="sh-greeting-traffic">
+            <span>
+              <b>↑</b> 累计上行 {formatBytes(totalUp, 1)}
+            </span>
+            <span className="sh-greeting-traffic__sep" aria-hidden="true">
+              /
+            </span>
+            <span>
+              <b>↓</b> 累计下行 {formatBytes(totalDown, 1)}
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );
-}
+});

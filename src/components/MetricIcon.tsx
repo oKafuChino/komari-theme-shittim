@@ -15,13 +15,15 @@ interface MetricIconProps {
 
 export function MetricIcon({ name, size = 16, className }: MetricIconProps) {
   return (
-    <svg
+    <img
+      src={`./ba/icons/metric-${name}.svg`}
       width={size}
       height={size}
-      className={className ? `sh-metric-icon ${className}` : "sh-metric-icon"}
+      alt=""
       aria-hidden="true"
-    >
-      <use href={`./ba/shittim-icons.svg#metric-${name}`} />
-    </svg>
+      decoding="async"
+      draggable={false}
+      className={className ? `sh-metric-icon ${className}` : "sh-metric-icon"}
+    />
   );
 }

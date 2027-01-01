@@ -17,6 +17,7 @@ export interface ThemeSettings {
   contentWidth?: ContentWidthMode;
   showSummaryStrip?: boolean;
   showAdminLink?: boolean;
+  privacyMode?: boolean;
   showThemeToggle?: boolean;
   footerText?: string;
   showOfflineNodes?: boolean;
@@ -27,6 +28,9 @@ export interface ThemeSettings {
   pingTask1?: string;
   pingTask2?: string;
   pingTask3?: string;
+  privacyPingTask1?: string;
+  privacyPingTask2?: string;
+  privacyPingTask3?: string;
   pingHours?: number;
   pingRefreshInterval?: number;
   colorMode?: ColorMode;
@@ -120,8 +124,47 @@ export interface NodeHistoryPoint {
   ts: number;
   cpu: number;
   ramPct: number;
+  ramUsed?: number;
+  swapPct?: number;
+  swapUsed?: number;
+  diskPct?: number;
+  diskUsed?: number;
+  load1?: number;
   netIn: number;
   netOut: number;
+}
+
+export type HistoryRangeKey = "live" | "1h" | "4h" | "24h" | "7d";
+
+export interface HistoryRangeOption {
+  key: HistoryRangeKey;
+  label: string;
+  hours: number;
+  xFormat: "second" | "time" | "date";
+}
+
+export interface LoadHistoryPoint {
+  ts: number;
+  cpu: number;
+  ramPct: number;
+  ramUsed: number;
+  ramTotal: number;
+  swapPct: number;
+  swapUsed: number;
+  swapTotal: number;
+  diskPct: number;
+  diskUsed: number;
+  diskTotal: number;
+  load1: number;
+  netIn: number;
+  netOut: number;
+}
+
+export interface NodeLoadHistoryData {
+  points: LoadHistoryPoint[];
+  hours: number;
+  count: number;
+  updatedAt: number;
 }
 
 export interface PingSample {

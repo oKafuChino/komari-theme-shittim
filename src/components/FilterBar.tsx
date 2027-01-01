@@ -13,6 +13,8 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "uptime", label: "运行时长" },
 ];
 
+const PRIVACY_HIDDEN_SORT_KEYS = new Set<SortKey>(["netIn", "netOut", "uptime"]);
+
 interface FilterBarProps {
   groups: { name: string; count: number }[];
   selectedGroup: string;
@@ -24,6 +26,7 @@ interface FilterBarProps {
   onChangeSort: (key: SortKey) => void;
   view: ViewMode;
   onChangeView: (view: ViewMode) => void;
+  privacyMode?: boolean;
 }
 
 export function FilterBar({
@@ -37,6 +40,7 @@ export function FilterBar({
   onChangeSort,
   view,
   onChangeView,
+  privacyMode = false,
 }: FilterBarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -60,14 +64,21 @@ export function FilterBar({
       const y = target.offsetTop;
       const w = target.offsetWidth;
       const h = target.offsetHeight;
-      setChipPill((prev) => ({
-        x,
-        y,
-        w,
-        h,
-        ready: w > 0 && h > 0,
-        animate: animate && prev.ready,
-      }));
+      const nextReady = w > 0 && h > 0;
+      setChipPill((prev) => {
+        const nextAnimate = animate && prev.ready;
+        if (
+          prev.x === x &&
+          prev.y === y &&
+          prev.w === w &&
+          prev.h === h &&
+          prev.ready === nextReady &&
+          prev.animate === nextAnimate
+        ) {
+          return prev;
+        }
+        return { x, y, w, h, ready: nextReady, animate: nextAnimate };
+      });
     },
     [selectedGroup],
   );
@@ -102,7 +113,10 @@ export function FilterBar({
     };
   }, [sortOpen]);
 
-  const currentSortLabel = SORT_OPTIONS.find((o) => o.key === sortKey)?.label ?? "默认权重";
+  const sortOptions = privacyMode
+    ? SORT_OPTIONS.filter((o) => !PRIVACY_HIDDEN_SORT_KEYS.has(o.key))
+    : SORT_OPTIONS;
+  const currentSortLabel = sortOptions.find((o) => o.key === sortKey)?.label ?? "默认权重";
   const sortTooltip = `排序方式：${currentSortLabel}（${sortDir === "asc" ? "升序 ↑" : "降序 ↓"}）`;
   const viewIdx = view === "grid" ? 0 : view === "list" ? 1 : 2;
 
@@ -167,7 +181,7 @@ export function FilterBar({
             </button>
             {sortOpen ? (
               <div className="ba-menu sh-sort-menu" role="menu" aria-label="排序方式">
-                {SORT_OPTIONS.map((opt) => (
+                {sortOptions.map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
@@ -192,7 +206,7 @@ export function FilterBar({
             <input
               type="search"
               className="ba-input sh-search-input"
-              placeholder="搜索节点 / 标签 / 系统"
+              placeholder={privacyMode ? "搜索节点 / 分组 / 系统" : "搜索节点 / 标签 / 系统"}
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               aria-label="搜索节点"

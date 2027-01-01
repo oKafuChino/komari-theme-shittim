@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { Moon, Play, Settings2, Sun } from "lucide-react";
+import { Moon, Settings2, Sun } from "lucide-react";
 
 interface TopBarProps {
   sitename: string;
@@ -8,7 +8,6 @@ interface TopBarProps {
   showThemeToggle: boolean;
   isDark: boolean;
   onToggleTheme: (e: MouseEvent<HTMLButtonElement>) => void;
-  onReplayBoot: () => void;
   onBrandClick: () => void;
 }
 
@@ -19,7 +18,6 @@ export function TopBar({
   showThemeToggle,
   isDark,
   onToggleTheme,
-  onReplayBoot,
   onBrandClick,
 }: TopBarProps) {
   return (
@@ -63,16 +61,6 @@ export function TopBar({
       </div>
 
       <div className="sh-topbar-actions">
-        <button
-          type="button"
-          className="ba-button ba-button--white ba-button--sm"
-          onClick={onReplayBoot}
-          aria-label="重放入场动画"
-          title="调试：重放当前明暗模式对应的入场动画"
-        >
-          <Play className="sh-icon-inline" aria-hidden="true" />
-          重放动画
-        </button>
         {showThemeToggle ? (
           <button
             type="button"
@@ -81,21 +69,20 @@ export function TopBar({
             aria-label={isDark ? "切换为阿罗娜亮色模式" : "切换为普拉娜暗色模式"}
             title={isDark ? "当前：普拉娜暗色（点击切换阿罗娜亮色）" : "当前：阿罗娜亮色（点击切换普拉娜暗色）"}
           >
-            {isDark ? (
-              <Sun className="sh-icon-inline" aria-hidden="true" />
-            ) : (
-              <Moon className="sh-icon-inline" aria-hidden="true" />
-            )}
+            <span className="sh-theme-icon-stack" aria-hidden="true">
+              <Sun className={`sh-icon-inline sh-theme-icon ${isDark ? "is-active" : "is-hidden"}`} />
+              <Moon className={`sh-icon-inline sh-theme-icon ${isDark ? "is-hidden" : "is-active"}`} />
+            </span>
           </button>
         ) : null}
         {showAdminLink ? (
           <a
             href="/admin"
-            className="ba-button ba-button--secondary ba-button--sm sh-admin-link"
+            className="ba-button ba-button--secondary ba-button--sm ba-button--icon sh-admin-link"
+            aria-label="管理面板"
             title="前往 Komari 管理面板调整主题设置"
           >
             <Settings2 className="sh-icon-inline" aria-hidden="true" />
-            管理面板
           </a>
         ) : null}
       </div>

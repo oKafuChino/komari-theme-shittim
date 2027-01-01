@@ -1,4 +1,11 @@
-import type { KomariNode, KomariPublicInfo, NodePingData, NodeStatus } from "@/types/komari";
+import type {
+  KomariNode,
+  KomariPublicInfo,
+  LoadHistoryPoint,
+  NodeLoadHistoryData,
+  NodePingData,
+  NodeStatus,
+} from "@/types/komari";
 
 export const MOCK_PUBLIC_INFO: KomariPublicInfo = {
   sitename: "Komari Monitor (Mock)",
@@ -11,6 +18,7 @@ export const MOCK_PUBLIC_INFO: KomariPublicInfo = {
     contentWidth: "wide",
     showSummaryStrip: true,
     showAdminLink: true,
+    privacyMode: false,
     showThemeToggle: true,
     footerText: "",
     showOfflineNodes: true,
@@ -21,6 +29,9 @@ export const MOCK_PUBLIC_INFO: KomariPublicInfo = {
     pingTask1: "",
     pingTask2: "",
     pingTask3: "",
+    privacyPingTask1: "",
+    privacyPingTask2: "",
+    privacyPingTask3: "",
     pingHours: 1,
     pingRefreshInterval: 60,
     colorMode: "light",
@@ -168,7 +179,7 @@ export function createMockStatuses(): Record<string, NodeStatus> {
   };
 }
 
-export function createMockPingData(uuid: string): NodePingData {
+export function createMockPingData(uuid: string, hours = 1): NodePingData {
   const now = Date.now();
   const baseByNode: Record<string, [number, number, number]> = {
     "mock-jp-01": [32, 46, 54],
@@ -177,17 +188,22 @@ export function createMockPingData(uuid: string): NodePingData {
   const bases = baseByNode[uuid] ?? [48, 62, 75];
   const defs = [
     { id: 1, name: "电信 CT", base: bases[0], lossProb: uuid === "mock-us-01" ? 0.08 : 0.03 },
-    { id: 2, name: "联通 CU", base: bases[1], lossProb: 0.0 },
+    { id: 2, name: "联通 CU", base: bases[1], lossProb: 0.01 },
     { id: 3, name: "移动 CM", base: bases[2], lossProb: 0.04 },
   ];
+  const count = hours <= 1 ? 60 : hours <= 6 ? 180 : hours <= 24 ? 144 : 168;
+  const stepMs = (hours * 3600_000) / Math.max(1, count - 1);
 
   return {
     updatedAt: now,
     tasks: defs.map((def) => {
-      const samples = Array.from({ length: 24 }, (_, idx) => {
-        const ts = now - (23 - idx) * 60_000;
+      const samples = Array.from({ length: count }, (_, idx) => {
+        const ts = Math.round(now - (count - 1 - idx) * stepMs);
         const drop = Math.random() < def.lossProb;
-        const value = drop ? -1 : Math.max(5, Math.round(def.base + (Math.random() - 0.5) * 14));
+        const wave = Math.sin(idx * 0.19) * 8;
+        const value = drop
+          ? -1
+          : Math.max(5, Math.round(def.base + wave + (Math.random() - 0.5) * 14));
         return { ts, value };
       });
       const valid = samples.map((s) => s.value).filter((v) => v >= 0);
@@ -197,7 +213,7 @@ export function createMockPingData(uuid: string): NodePingData {
       return {
         id: def.id,
         name: def.name,
-        interval: 60,
+        interval: Math.round(stepMs / 1000),
         latest,
         avg,
         min: valid.length ? Math.min(...valid) : 0,
@@ -207,4 +223,60 @@ export function createMockPingData(uuid: string): NodePingData {
       };
     }),
   };
+}
+
+export function createMockLoadHistory(
+  uuid: string,
+  hours = 1,
+  node?: KomariNode,
+): NodeLoadHistoryData {
+  const now = Date.now();
+  const count = hours <= 1 ? 60 : hours <= 6 ? 180 : hours <= 24 ? 144 : 168;
+  const stepMs = (hours * 3600_000) / Math.max(1, count - 1);
+  const ramTotal = node?.mem_total || 4 * 1024 ** 3;
+  const swapTotal = node?.swap_total ?? 1 * 1024 ** 3;
+  const diskTotal = node?.disk_total || 40 * 1024 ** 3;
+  const isUs = uuid.includes("us");
+  const baseCpu = isUs ? 44 : 20;
+  const baseRam = isUs ? 62 : 42;
+  const baseSwap = isUs ? 18 : 11;
+  const baseDisk = isUs ? 64 : 36;
+  const baseIn = (isUs ? 10 : 2) * 1024 ** 2;
+  const baseOut = (isUs ? 6 : 3.5) * 1024 ** 2;
+
+  const points: LoadHistoryPoint[] = Array.from({ length: count }, (_, idx) => {
+    const ts = Math.round(now - (count - 1 - idx) * stepMs);
+    const wave = Math.sin(idx * 0.14);
+    const cpu = Math.min(98, Math.max(2, baseCpu + wave * 12 + (Math.random() - 0.5) * 8));
+    const ramPct = Math.min(95, Math.max(12, baseRam + Math.cos(idx * 0.08) * 6 + (Math.random() - 0.5) * 3));
+    const ramUsed = Math.round((ramPct / 100) * ramTotal);
+    const swapPct =
+      swapTotal > 0
+        ? Math.min(90, Math.max(0, baseSwap + Math.sin(idx * 0.05) * 3 + (Math.random() - 0.5) * 1.5))
+        : 0;
+    const swapUsed = Math.round((swapPct / 100) * swapTotal);
+    const diskPct = Math.min(98, Math.max(1, baseDisk + (idx / Math.max(1, count - 1)) * 0.6));
+    const diskUsed = Math.round((diskPct / 100) * diskTotal);
+    const load1 = Math.max(0.05, Number(((cpu / 40) + Math.random() * 0.25).toFixed(2)));
+    const netIn = Math.max(0, baseIn * (0.65 + 0.5 * Math.sin(idx * 0.22) + Math.random() * 0.6));
+    const netOut = Math.max(0, baseOut * (0.6 + 0.45 * Math.cos(idx * 0.18) + Math.random() * 0.5));
+    return {
+      ts,
+      cpu,
+      ramPct,
+      ramUsed,
+      ramTotal,
+      swapPct,
+      swapUsed,
+      swapTotal,
+      diskPct,
+      diskUsed,
+      diskTotal,
+      load1,
+      netIn,
+      netOut,
+    };
+  });
+
+  return { points, hours, count: points.length, updatedAt: now };
 }

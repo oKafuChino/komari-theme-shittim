@@ -18,19 +18,63 @@ interface Petal {
   colorIndex: number;
 }
 
-const PETAL_COLORS_LIGHT: [string, string][] = [
+const PETAL_COLORS_LIGHT: readonly [string, string][] = [
   ["#fff0f5", "#ffabc6"],
   ["#ffe6ee", "#ff99bc"],
   ["#fff7fa", "#ffb8d0"],
   ["#ffebf2", "#f5a0bf"],
 ];
 
-const PETAL_COLORS_DARK: [string, string][] = [
+const PETAL_COLORS_DARK: readonly [string, string][] = [
   ["#ffffff", "#e2c8ff"],
   ["#fff0f7", "#f2b8d4"],
   ["#eef5ff", "#b8d6ff"],
   ["#f5eeff", "#d4bdf7"],
 ];
+
+const SPRITE_BASE_RADIUS = 18;
+
+/**
+ * Pre-renders each sakura petal color into an offscreen bitmap once so the
+ * animation loop only executes fast GPU-friendly drawImage blits with zero
+ * per-frame radial gradient or Bezier allocations.
+ */
+function buildPetalSprites(
+  palette: readonly [string, string][],
+  dpr: number,
+): HTMLCanvasElement[] {
+  const dim = Math.ceil(SPRITE_BASE_RADIUS * 2.4 * dpr);
+  const half = dim / 2;
+
+  return palette.map(([inner, outer]) => {
+    const off = document.createElement("canvas");
+    off.width = dim;
+    off.height = dim;
+    const octx = off.getContext("2d");
+    if (!octx) return off;
+
+    octx.setTransform(dpr, 0, 0, dpr, half, half);
+    const s = SPRITE_BASE_RADIUS;
+    const grad = octx.createRadialGradient(0, s * 0.15, s * 0.08, 0, 0, s);
+    grad.addColorStop(0, inner);
+    grad.addColorStop(1, outer);
+    octx.fillStyle = grad;
+
+    octx.beginPath();
+    octx.moveTo(0, s * 0.65);
+    octx.bezierCurveTo(-s * 0.78, s * 0.35, -s * 0.72, -s * 0.55, -s * 0.16, -s * 0.78);
+    octx.quadraticCurveTo(0, -s * 0.5, s * 0.16, -s * 0.78);
+    octx.bezierCurveTo(s * 0.72, -s * 0.55, s * 0.78, s * 0.35, 0, s * 0.65);
+    octx.closePath();
+    octx.fill();
+
+    octx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    octx.lineWidth = 0.9;
+    octx.stroke();
+
+    return off;
+  });
+}
 
 function createPetal(width: number, height: number, scatterY: boolean): Petal {
   const size = 7.5 + Math.random() * 9.5;
@@ -52,41 +96,6 @@ function createPetal(width: number, height: number, scatterY: boolean): Petal {
   };
 }
 
-function drawPetal(ctx: CanvasRenderingContext2D, p: Petal, dark: boolean) {
-  const palette = dark ? PETAL_COLORS_DARK : PETAL_COLORS_LIGHT;
-  const [inner, outer] = palette[p.colorIndex % palette.length];
-  const s = p.size;
-  const flip = Math.cos(p.flipPhase);
-  const scaleY = 0.32 + 0.68 * Math.abs(flip);
-
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(p.rotation);
-  ctx.scale(1, scaleY);
-  ctx.globalAlpha = p.opacity;
-
-  const grad = ctx.createRadialGradient(0, s * 0.15, s * 0.08, 0, 0, s);
-  grad.addColorStop(0, inner);
-  grad.addColorStop(1, outer);
-  ctx.fillStyle = grad;
-
-  // Classic notched sakura petal silhouette.
-  ctx.beginPath();
-  ctx.moveTo(0, s * 0.65);
-  ctx.bezierCurveTo(-s * 0.78, s * 0.35, -s * 0.72, -s * 0.55, -s * 0.16, -s * 0.78);
-  ctx.quadraticCurveTo(0, -s * 0.5, s * 0.16, -s * 0.78);
-  ctx.bezierCurveTo(s * 0.72, -s * 0.55, s * 0.78, s * 0.35, 0, s * 0.65);
-  ctx.closePath();
-  ctx.fill();
-
-  // Subtle rim highlight so petals stay crisp against pale sky tones.
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  ctx.restore();
-}
-
 interface SakuraPetalsProps {
   enabled: boolean;
   density?: SakuraDensity;
@@ -94,13 +103,22 @@ interface SakuraPetalsProps {
 }
 
 const DENSITY_CONFIG: Record<SakuraDensity, { divisor: number; min: number; max: number }> = {
-  light: { divisor: 52000, min: 10, max: 24 },
-  medium: { divisor: 28000, min: 20, max: 48 },
-  dense: { divisor: 16000, min: 34, max: 82 },
+  light: { divisor: 56000, min: 9, max: 22 },
+  medium: { divisor: 32000, min: 16, max: 40 },
+  dense: { divisor: 19000, min: 28, max: 66 },
 };
+
+function releaseSprites(sprites: HTMLCanvasElement[]) {
+  for (const sprite of sprites) {
+    sprite.width = 0;
+    sprite.height = 0;
+  }
+}
 
 export function SakuraPetals({ enabled, density = "medium", dark = false }: SakuraPetalsProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
 
   useEffect(() => {
     if (!enabled) return;
@@ -116,26 +134,42 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let rafId = 0;
+    let resizeRafId = 0;
     let running = false;
     let lastTime = performance.now();
+
+    let lightSprites = buildPetalSprites(PETAL_COLORS_LIGHT, dpr);
+    let darkSprites = buildPetalSprites(PETAL_COLORS_DARK, dpr);
 
     const targetCount = () => {
       const cfg = DENSITY_CONFIG[density] ?? DENSITY_CONFIG.medium;
       const base = Math.round((width * height) / cfg.divisor);
       const isMobile = width < 768;
+      const isHiDpi = dpr > 1.5;
       const isLowSpec = (navigator.hardwareConcurrency ?? 4) <= 4;
-      const scale = isMobile ? 0.45 : isLowSpec ? 0.65 : 1;
+      const scale =
+        (isMobile ? 0.45 : isLowSpec ? 0.65 : 1) * (isHiDpi ? 0.82 : 1);
       const minCount = isMobile || isLowSpec ? Math.min(8, cfg.min) : cfg.min;
       return Math.max(minCount, Math.min(cfg.max, Math.round(base * scale)));
     };
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dprChanged = nextDpr !== dpr;
+      width = nextW;
+      height = nextH;
+      dpr = nextDpr;
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (dprChanged) {
+        releaseSprites(lightSprites);
+        releaseSprites(darkSprites);
+        lightSprites = buildPetalSprites(PETAL_COLORS_LIGHT, dpr);
+        darkSprites = buildPetalSprites(PETAL_COLORS_DARK, dpr);
+      }
     };
 
     resize();
@@ -144,15 +178,19 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
     );
 
     const onResize = () => {
-      resize();
-      const desired = targetCount();
-      if (petals.length < desired) {
-        while (petals.length < desired) {
-          petals.push(createPetal(width, height, true));
+      if (resizeRafId) return;
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = 0;
+        resize();
+        const desired = targetCount();
+        if (petals.length < desired) {
+          while (petals.length < desired) {
+            petals.push(createPetal(width, height, true));
+          }
+        } else if (petals.length > desired) {
+          petals = petals.slice(0, desired);
         }
-      } else if (petals.length > desired) {
-        petals = petals.slice(0, desired);
-      }
+      });
     };
 
     const stopLoop = () => {
@@ -163,6 +201,8 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
       running = false;
     };
 
+    const drawSizeFactor = 2.4;
+
     const tick = (now: number) => {
       if (document.hidden || reducedMotion.matches) {
         stopLoop();
@@ -171,9 +211,13 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
+      const sprites = darkRef.current ? darkSprites : lightSprites;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, width, height);
+
       for (let i = 0; i < petals.length; i++) {
-        const p = petals[i];
+        let p = petals[i];
         p.swayPhase += p.swaySpeed * dt;
         p.flipPhase += p.flipSpeed * dt;
         p.rotation += p.spin * dt;
@@ -181,11 +225,32 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
         p.y += p.speedY * dt;
 
         if (p.y > height + p.size * 2 || p.x > width + 80) {
-          petals[i] = createPetal(width, height, false);
+          p = createPetal(width, height, false);
+          petals[i] = p;
         }
-        drawPetal(ctx, petals[i], dark);
+
+        const sprite = sprites[p.colorIndex % sprites.length];
+        const drawDim = p.size * drawSizeFactor;
+        const half = drawDim / 2;
+        const flip = Math.cos(p.flipPhase);
+        const scaleY = 0.32 + 0.68 * Math.abs(flip);
+        const cos = Math.cos(p.rotation);
+        const sin = Math.sin(p.rotation);
+
+        ctx.setTransform(
+          cos * dpr,
+          sin * dpr,
+          -sin * scaleY * dpr,
+          cos * scaleY * dpr,
+          p.x * dpr,
+          p.y * dpr,
+        );
+        ctx.globalAlpha = p.opacity;
+        ctx.drawImage(sprite, -half, -half, drawDim, drawDim);
       }
 
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -213,19 +278,24 @@ export function SakuraPetals({ enabled, density = "medium", dark = false }: Saku
       }
     };
 
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
     reducedMotion.addEventListener("change", onMotionChange);
     startLoop();
 
     return () => {
       stopLoop();
+      if (resizeRafId) {
+        window.cancelAnimationFrame(resizeRafId);
+      }
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       reducedMotion.removeEventListener("change", onMotionChange);
       ctx.clearRect(0, 0, width, height);
+      releaseSprites(lightSprites);
+      releaseSprites(darkSprites);
     };
-  }, [enabled, density, dark]);
+  }, [enabled, density]);
 
   if (!enabled) return null;
 

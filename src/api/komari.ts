@@ -1,6 +1,8 @@
 import type {
   KomariNode,
   KomariPublicInfo,
+  LoadHistoryPoint,
+  NodeLoadHistoryData,
   NodePingData,
   NodeStatus,
   PingSample,
@@ -25,9 +27,50 @@ interface RestResponse<T> {
 }
 
 let rpcId = 1;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-export async function rpcCall<T>(method: string, params?: Record<string, unknown>): Promise<T> {
-  const res = await fetch("/api/rpc2", {
+function isSafeKey(key: string): boolean {
+  return Boolean(key) && !UNSAFE_KEYS.has(key);
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = window.setTimeout(() => {
+    controller.abort(new DOMException(`Request timed out after ${timeoutMs}ms`, "TimeoutError"));
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+export async function rpcCall<T>(
+  method: string,
+  params?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetchWithTimeout("/api/rpc2", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -38,6 +81,7 @@ export async function rpcCall<T>(method: string, params?: Record<string, unknown
       params: params ?? {},
       id: rpcId++,
     }),
+    signal,
   });
 
   if (!res.ok) {
@@ -51,9 +95,26 @@ export async function rpcCall<T>(method: string, params?: Record<string, unknown
   return payload.result as T;
 }
 
+export async function fetchMe(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout("/api/me", {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+    if (!res.ok) return false;
+    const json = (await res.json()) as unknown;
+    const root = asRecord(json);
+    const data = asRecord(root?.data) ?? root;
+    return data?.logged_in === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchPublicInfo(): Promise<KomariPublicInfo> {
   try {
-    const res = await fetch("/api/public");
+    const res = await fetchWithTimeout("/api/public");
     if (res.ok) {
       const json = (await res.json()) as RestResponse<KomariPublicInfo> | KomariPublicInfo;
       if (json && typeof json === "object" && "data" in json && json.data) {
@@ -71,14 +132,22 @@ export async function fetchPublicInfo(): Promise<KomariPublicInfo> {
 
 function normalizeNodeList(raw: unknown): KomariNode[] {
   if (Array.isArray(raw)) {
-    return raw as KomariNode[];
+    return raw.filter(
+      (item): item is KomariNode =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as Partial<KomariNode>).uuid === "string" &&
+        isSafeKey((item as Partial<KomariNode>).uuid as string),
+    );
   }
   if (raw && typeof raw === "object") {
-    return Object.entries(raw as Record<string, Partial<KomariNode>>).map(([uuid, item]) => ({
-      ...item,
-      uuid: item.uuid || uuid,
-      name: item.name || uuid,
-    }));
+    return Object.entries(raw as Record<string, Partial<KomariNode>>)
+      .filter(([key, item]) => isSafeKey(key) && Boolean(item) && typeof item === "object")
+      .map(([uuid, item]) => ({
+        ...item,
+        uuid: typeof item.uuid === "string" && isSafeKey(item.uuid) ? item.uuid : uuid,
+        name: typeof item.name === "string" && item.name ? item.name : uuid,
+      }));
   }
   return [];
 }
@@ -88,7 +157,7 @@ export async function fetchNodes(): Promise<KomariNode[]> {
     const result = await rpcCall<unknown>("common:getNodes");
     return normalizeNodeList(result);
   } catch {
-    const res = await fetch("/api/nodes");
+    const res = await fetchWithTimeout("/api/nodes");
     if (!res.ok) {
       throw new Error(`Failed to fetch nodes: HTTP ${res.status}`);
     }
@@ -209,6 +278,7 @@ export async function fetchNodesLatestStatus(
 
   if (rawMap && typeof rawMap === "object") {
     for (const [uuid, value] of Object.entries(rawMap)) {
+      if (!isSafeKey(uuid)) continue;
       result[uuid] = normalizeStatus(value, nodeMap.get(uuid));
     }
   }
@@ -231,8 +301,8 @@ export function extractWsStatusMap(
     const out: Record<string, NodeStatus> = {};
     for (const item of source) {
       const rec = asRecord(item);
-      const uuid = (rec?.uuid ?? rec?.client ?? rec?.id) as string | undefined;
-      if (uuid) {
+      const uuid = rec?.uuid ?? rec?.client ?? rec?.id;
+      if (typeof uuid === "string" && isSafeKey(uuid)) {
         out[uuid] = normalizeStatus(rec, nodeMap.get(uuid));
       }
     }
@@ -250,6 +320,7 @@ export function extractWsStatusMap(
   if (nestedData) {
     const out: Record<string, NodeStatus> = {};
     for (const [uuid, item] of Object.entries(nestedData)) {
+      if (!isSafeKey(uuid)) continue;
       const normalized = normalizeStatus(item, nodeMap.get(uuid));
       if (onlineList) {
         normalized.online = onlineList.has(uuid);
@@ -261,7 +332,7 @@ export function extractWsStatusMap(
 
   const out: Record<string, NodeStatus> = {};
   for (const [uuid, item] of Object.entries(sourceRecord)) {
-    if (uuid === "online" || !asRecord(item)) continue;
+    if (uuid === "online" || !isSafeKey(uuid) || !asRecord(item)) continue;
     const normalized = normalizeStatus(item, nodeMap.get(uuid));
     if (onlineList) {
       normalized.online = onlineList.has(uuid);
@@ -289,22 +360,39 @@ function summarizeSamples(samples: PingSample[]): {
   max: number;
   loss: number;
 } {
-  if (!samples.length) return { latest: -1, avg: 0, min: 0, max: 0, loss: 0 };
-  const valid = samples.map((s) => s.value).filter((v) => Number.isFinite(v) && v >= 0);
-  const lostCount = samples.length - valid.length;
+  if (!samples.length) return { latest: NaN, avg: 0, min: 0, max: 0, loss: 0 };
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  let validCount = 0;
+
+  for (let i = 0; i < samples.length; i++) {
+    const v = samples[i].value;
+    if (Number.isFinite(v) && v >= 0) {
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+      validCount++;
+    }
+  }
+
+  const lostCount = samples.length - validCount;
   const latest = samples[samples.length - 1].value;
-  if (!valid.length) return { latest, avg: 0, min: 0, max: 0, loss: 100 };
-  const sum = valid.reduce((a, b) => a + b, 0);
+  if (validCount === 0) return { latest, avg: 0, min: 0, max: 0, loss: 100 };
   return {
     latest,
-    avg: sum / valid.length,
-    min: Math.min(...valid),
-    max: Math.max(...valid),
+    avg: sum / validCount,
+    min,
+    max,
     loss: (lostCount / samples.length) * 100,
   };
 }
 
-function normalizePingPayload(raw: unknown): NodePingData {
+function asFiniteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function normalizePingPayload(raw: unknown, maxSamplesPerTask?: number): NodePingData {
   const root = asRecord(raw);
   const data = asRecord(root?.data) ?? root;
   const rawTasks = Array.isArray(data?.tasks) ? data.tasks : [];
@@ -316,9 +404,12 @@ function normalizePingPayload(raw: unknown): NodePingData {
     if (Array.isArray(item) && item.length >= 2) {
       const ts = parseTimestamp(item[0]);
       const value = asNumber(item[1], -1);
-      const list = samplesByTask.get(0) ?? [];
+      let list = samplesByTask.get(0);
+      if (!list) {
+        list = [];
+        samplesByTask.set(0, list);
+      }
       list.push({ ts, value });
-      samplesByTask.set(0, list);
       continue;
     }
     const rec = asRecord(item);
@@ -326,16 +417,19 @@ function normalizePingPayload(raw: unknown): NodePingData {
     const taskId = asNumber(rec.task_id, 0);
     const ts = parseTimestamp(rec.time ?? rec.created_at ?? rec.ts);
     const value = asNumber(rec.value ?? rec.latency ?? rec.ping, -1);
-    const list = samplesByTask.get(taskId) ?? [];
+    let list = samplesByTask.get(taskId);
+    if (!list) {
+      list = [];
+      samplesByTask.set(taskId, list);
+    }
     list.push({ ts, value });
-    samplesByTask.set(taskId, list);
   }
 
-  // Sort samples chronologically and keep recent points for crisp card sparklines.
+  // Sort samples chronologically ascending and optionally trim for card sparklines.
   for (const [taskId, list] of samplesByTask.entries()) {
     list.sort((a, b) => a.ts - b.ts);
-    if (list.length > 60) {
-      samplesByTask.set(taskId, list.slice(-60));
+    if (maxSamplesPerTask && list.length > maxSamplesPerTask) {
+      samplesByTask.set(taskId, list.slice(-maxSamplesPerTask));
     }
   }
 
@@ -349,15 +443,20 @@ function normalizePingPayload(raw: unknown): NodePingData {
       const name = typeof t.name === "string" && t.name.trim() ? t.name.trim() : `Task ${id}`;
       const samples = samplesByTask.get(id) ?? [];
       const computed = summarizeSamples(samples);
+      const rawLatest = asFiniteNumber(t.latest);
+      const rawAvg = asFiniteNumber(t.avg);
+      const rawMin = asFiniteNumber(t.min);
+      const rawMax = asFiniteNumber(t.max);
+      const rawLoss = asFiniteNumber(t.loss);
       tasks.push({
         id,
         name,
-        interval: typeof t.interval === "number" ? t.interval : undefined,
-        latest: typeof t.latest === "number" ? t.latest : computed.latest,
-        avg: typeof t.avg === "number" && t.avg > 0 ? t.avg : computed.avg,
-        min: typeof t.min === "number" && t.min >= 0 ? t.min : computed.min,
-        max: typeof t.max === "number" && t.max >= 0 ? t.max : computed.max,
-        loss: typeof t.loss === "number" ? t.loss : computed.loss,
+        interval: asFiniteNumber(t.interval),
+        latest: rawLatest !== undefined ? rawLatest : computed.latest,
+        avg: rawAvg !== undefined && rawAvg > 0 ? rawAvg : computed.avg,
+        min: rawMin !== undefined && rawMin >= 0 ? rawMin : computed.min,
+        max: rawMax !== undefined && rawMax >= 0 ? rawMax : computed.max,
+        loss: rawLoss !== undefined ? Math.min(100, Math.max(0, rawLoss)) : computed.loss,
         samples,
       });
     }
@@ -377,15 +476,163 @@ function normalizePingPayload(raw: unknown): NodePingData {
   return { tasks, updatedAt: Date.now() };
 }
 
-export async function fetchNodePingData(uuid: string, hours = 1): Promise<NodePingData> {
+export async function fetchNodePingData(
+  uuid: string,
+  hours = 1,
+  signal?: AbortSignal,
+): Promise<NodePingData> {
   const safeHours = Math.max(1, Math.min(24, Math.round(hours || 1)));
   const url = `/api/records/ping?uuid=${encodeURIComponent(uuid)}&hours=${safeHours}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, { signal });
   if (!res.ok) {
     throw new Error(`Ping records HTTP ${res.status}`);
   }
   const json = (await res.json()) as unknown;
+  return normalizePingPayload(json, 60);
+}
+
+/**
+ * Fetches full ping latency history (up to 720h / 30d) for the node detail charts
+ * without truncating to 60 points. Downsampling happens inside the chart layer.
+ */
+export async function fetchNodePingHistory(
+  uuid: string,
+  hours = 1,
+  signal?: AbortSignal,
+): Promise<NodePingData> {
+  const safeHours = Math.max(1, Math.min(720, Math.round(hours || 1)));
+  const url = `/api/records/ping?uuid=${encodeURIComponent(uuid)}&hours=${safeHours}`;
+  const res = await fetchWithTimeout(url, { signal }, 25_000);
+  if (!res.ok) {
+    throw new Error(`Ping history HTTP ${res.status}`);
+  }
+  const json = (await res.json()) as unknown;
   return normalizePingPayload(json);
+}
+
+export interface LoadHistoryFallbacks {
+  ramTotal?: number;
+  swapTotal?: number;
+  diskTotal?: number;
+}
+
+function normalizeLoadRecords(
+  rawRecords: unknown[],
+  node?: KomariNode,
+  fallbacks?: LoadHistoryFallbacks,
+): LoadHistoryPoint[] {
+  const points: LoadHistoryPoint[] = [];
+  for (const item of rawRecords) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const ts = parseTimestamp(rec.time ?? rec.created_at ?? rec.ts);
+    if (!ts) continue;
+
+    const ramUsed = asNumber(rec.ram ?? rec.mem_used);
+    const rawRamTotal = asNumber(rec.ram_total, 0);
+    const ramTotal =
+      rawRamTotal > 0 ? rawRamTotal : fallbacks?.ramTotal || asNumber(node?.mem_total);
+    const ramPct =
+      ramTotal > 0 ? Math.min(100, Math.max(0, (ramUsed / ramTotal) * 100)) : 0;
+
+    const swapUsed = asNumber(rec.swap ?? rec.swap_used);
+    const rawSwapTotal = asNumber(rec.swap_total, 0);
+    const swapTotal =
+      rawSwapTotal > 0 ? rawSwapTotal : fallbacks?.swapTotal || asNumber(node?.swap_total);
+    const swapPct =
+      swapTotal > 0 ? Math.min(100, Math.max(0, (swapUsed / swapTotal) * 100)) : 0;
+
+    const diskUsed = asNumber(rec.disk ?? rec.disk_used);
+    const rawDiskTotal = asNumber(rec.disk_total, 0);
+    const diskTotal =
+      rawDiskTotal > 0 ? rawDiskTotal : fallbacks?.diskTotal || asNumber(node?.disk_total);
+    const diskPct =
+      diskTotal > 0 ? Math.min(100, Math.max(0, (diskUsed / diskTotal) * 100)) : 0;
+
+    points.push({
+      ts,
+      cpu: Math.min(100, Math.max(0, asNumber(rec.cpu))),
+      ramPct,
+      ramUsed,
+      ramTotal,
+      swapPct,
+      swapUsed,
+      swapTotal,
+      diskPct,
+      diskUsed,
+      diskTotal,
+      load1: Math.max(0, asNumber(rec.load ?? rec.load1)),
+      netIn: Math.max(0, asNumber(rec.net_in)),
+      netOut: Math.max(0, asNumber(rec.net_out)),
+    });
+  }
+  points.sort((a, b) => a.ts - b.ts);
+  // Deduplicate identical timestamps while keeping the latest entry.
+  const deduped: LoadHistoryPoint[] = [];
+  for (const pt of points) {
+    if (deduped.length > 0 && deduped[deduped.length - 1].ts === pt.ts) {
+      deduped[deduped.length - 1] = pt;
+    } else {
+      deduped.push(pt);
+    }
+  }
+  return deduped;
+}
+
+/**
+ * Fetches real historical load metrics (CPU, RAM, Load, Net In/Out) from Komari
+ * `/api/records/load` with RPC2 `common:getRecords` fallback.
+ */
+export async function fetchNodeLoadHistory(
+  uuid: string,
+  hours = 1,
+  node?: KomariNode,
+  fallbacks?: LoadHistoryFallbacks,
+  signal?: AbortSignal,
+): Promise<NodeLoadHistoryData> {
+  const safeHours = Math.max(1, Math.min(720, Math.round(hours || 1)));
+  try {
+    const url = `/api/records/load?uuid=${encodeURIComponent(uuid)}&hours=${safeHours}`;
+    const res = await fetchWithTimeout(url, { signal }, 25_000);
+    if (!res.ok) {
+      throw new Error(`Load history HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as unknown;
+    const root = asRecord(json);
+    const data = asRecord(root?.data) ?? root;
+    const rawRecords = Array.isArray(data?.records) ? data.records : [];
+    const points = normalizeLoadRecords(rawRecords, node, fallbacks);
+    return {
+      points,
+      hours: safeHours,
+      count: typeof data?.count === "number" ? data.count : points.length,
+      updatedAt: Date.now(),
+    };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const rpc = await rpcCall<Record<string, unknown>>(
+      "common:getRecords",
+      {
+        type: "load",
+        uuid,
+        hours: safeHours,
+      },
+      signal,
+    );
+    const recordsObj = asRecord(rpc?.records);
+    const rawList = Array.isArray(recordsObj?.[uuid])
+      ? (recordsObj?.[uuid] as unknown[])
+      : Array.isArray(rpc?.records)
+        ? (rpc.records as unknown[])
+        : [];
+    const points = normalizeLoadRecords(rawList, node, fallbacks);
+    return {
+      points,
+      hours: safeHours,
+      count: points.length,
+      updatedAt: Date.now(),
+    };
+  }
 }
 
 export function createClientsWebSocket(options: {
@@ -399,18 +646,32 @@ export function createClientsWebSocket(options: {
   const ws = new WebSocket(wsUrl);
 
   let timer: number | undefined;
+  let closedByCaller = false;
 
   ws.addEventListener("open", () => {
+    if (closedByCaller) return;
     options.onOpen?.();
-    ws.send("get");
-    timer = window.setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
+    if (ws.readyState === WebSocket.OPEN) {
+      try {
         ws.send("get");
+      } catch {
+        // Ignore send errors on closing sockets.
+      }
+    }
+    timer = window.setInterval(() => {
+      if (closedByCaller || document.hidden) return;
+      if (ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send("get");
+        } catch {
+          // Ignore send errors on closing sockets.
+        }
       }
     }, 2000);
   });
 
   ws.addEventListener("message", (event) => {
+    if (closedByCaller) return;
     try {
       const parsed = JSON.parse(String(event.data)) as unknown;
       options.onMessage(parsed);
@@ -421,16 +682,21 @@ export function createClientsWebSocket(options: {
 
   ws.addEventListener("close", () => {
     if (timer !== undefined) window.clearInterval(timer);
-    options.onClose?.();
+    if (!closedByCaller) {
+      options.onClose?.();
+    }
   });
 
   ws.addEventListener("error", () => {
-    options.onError?.();
+    if (!closedByCaller) {
+      options.onError?.();
+    }
   });
 
   return {
     ws,
     stop: () => {
+      closedByCaller = true;
       if (timer !== undefined) window.clearInterval(timer);
       ws.close();
     },

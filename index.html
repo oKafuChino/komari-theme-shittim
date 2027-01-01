@@ -13,6 +13,42 @@
     <link rel="stylesheet" href="./ba/ba-content.css" />
     <link rel="stylesheet" href="./ba/ba-variants.css" />
     <link rel="stylesheet" href="./ba/ba-cursors.css" />
+    <style>
+      html[data-sh-boot-pending]::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 9998;
+        pointer-events: auto;
+        background: linear-gradient(180deg, #b2ddf4 0%, #c7e4f4 57%, #e0deef 100%);
+      }
+      html[data-sh-boot-pending="plana"]::before {
+        background: linear-gradient(180deg, #c2bdf1 0%, #d5c6f2 57%, #e8d6f6 100%);
+      }
+    </style>
+    <script>
+      (() => {
+        try {
+          if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            return;
+          }
+          if (window.sessionStorage.getItem("shittim-boot-seen-v1") === "1") {
+            return;
+          }
+          const saved = window.localStorage.getItem("shittim-color-mode-v1");
+          const isDark =
+            saved === "dark" ||
+            (saved !== "light" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.shBootPending = isDark ? "plana" : "arona";
+          document.documentElement.dataset.shTheme = isDark ? "dark" : "light";
+        } catch {
+          // Ignore storage errors and let React proceed normally.
+        }
+      })();
+    </script>
+    <script src="./ba/ba-motion.js"></script>
   </head>
   <body>
     <div id="root"></div>

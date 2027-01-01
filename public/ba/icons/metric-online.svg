@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>
+  <linearGradient id="shBlue" x1="0" y1="0" x2=".85" y2="1">
+    <stop stop-color="#a2efff"/>
+    <stop offset="1" stop-color="#36b7ed"/>
+  </linearGradient>
+  <linearGradient id="shCyan" x1="0" y1="0" x2=".9" y2="1">
+    <stop stop-color="#e7fdff"/>
+    <stop offset=".55" stop-color="#8eeaff"/>
+    <stop offset="1" stop-color="#49c8f2"/>
+  </linearGradient>
+  <linearGradient id="shGold" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#fff199"/>
+    <stop offset="1" stop-color="#ffd340"/>
+  </linearGradient>
+</defs>
+  <rect x="9" y="12" width="46" height="17" rx="3.5" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <rect x="14" y="16.5" width="24" height="8" rx="2" fill="url(#shBlue)"/>
+  <circle cx="46" cy="20.5" r="3.4" fill="#2dd4bf" stroke="#467a99" stroke-width="1.5"/>
+  <rect x="9" y="35" width="46" height="17" rx="3.5" fill="#fff" stroke="#467a99" stroke-width="2.6"/>
+  <rect x="14" y="39.5" width="24" height="8" rx="2" fill="url(#shCyan)"/>
+  <circle cx="46" cy="43.5" r="3.4" fill="url(#shGold)" stroke="#467a99" stroke-width="1.5"/>
+</svg>

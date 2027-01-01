@@ -67,10 +67,12 @@ const VALID_SORT_KEYS = new Set<SortKey>([
 ]);
 
 export default function App() {
-  const { publicInfo, allItems, loading, error, lastUpdated, refresh } = useKomari();
+  const { publicInfo, allItems, isLoggedIn, mode, loading, error, lastUpdated, refresh } =
+    useKomari();
 
   // Read theme configuration strictly from Komari admin panel (theme_settings).
   const themeSettings = publicInfo?.theme_settings;
+  const privacyMode = Boolean(themeSettings?.privacyMode && !isLoggedIn);
   const defaultView: ViewMode =
     themeSettings?.defaultView === "list" || themeSettings?.defaultView === "table"
       ? themeSettings.defaultView
@@ -82,9 +84,9 @@ export default function App() {
       ? themeSettings.contentWidth
       : "wide";
   const showSummaryStrip = themeSettings?.showSummaryStrip ?? true;
-  const showAdminLink = themeSettings?.showAdminLink ?? true;
+  const showAdminLink = !privacyMode && (themeSettings?.showAdminLink ?? true);
   const showThemeToggle = themeSettings?.showThemeToggle ?? true;
-  const showNodeTags = themeSettings?.showNodeTags ?? true;
+  const showNodeTags = !privacyMode && (themeSettings?.showNodeTags ?? true);
   const footerText = themeSettings?.footerText?.trim() || "";
   const adminColorMode: ColorMode =
     themeSettings?.colorMode === "dark" || themeSettings?.colorMode === "auto"
@@ -196,26 +198,52 @@ export default function App() {
   }, [activeBgUrl]);
 
   const activeViewTransitionRef = useRef<{ skipTransition?: () => void } | null>(null);
+  const themeFadeTimerRef = useRef<number | undefined>(undefined);
   const flipRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const flipClonesRef = useRef<Map<string, { clone: HTMLElement; rect: DOMRect }>>(new Map());
+  const flipExitNodesRef = useRef<HTMLElement[]>([]);
+  const flipCleanupTimerRef = useRef<number | undefined>(undefined);
   const flipContainerRef = useRef<HTMLDivElement>(null);
   const flipListRef = useRef<HTMLUListElement>(null);
   const shouldFlipRef = useRef(false);
-
-  // Preload dual-mode brand logos immediately to eliminate any first-toggle decode lag.
-  useEffect(() => {
-    ["./ba/brand-logo/brand-logo.png", "./ba/brand-logo/brand-logo-dark.png"].forEach((src) => {
-      const img = new Image();
-      img.decoding = "sync";
-      img.src = src;
-    });
-  }, []);
+  const prevGroupsRef = useRef<{ sig: string; list: { name: string; count: number }[] }>({
+    sig: "",
+    list: [],
+  });
 
   useEffect(() => {
     document.documentElement.dataset.shTheme = isDark ? "dark" : "light";
   }, [isDark]);
 
+  // Pause decorative background CSS animations whenever the tab enters the background.
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.classList.toggle("sh-page-hidden", document.hidden);
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      document.documentElement.classList.remove("sh-page-hidden");
+    };
+  }, []);
+
+  const scrollbarTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    return () => {
+      if (scrollbarTimerRef.current !== undefined) {
+        window.clearTimeout(scrollbarTimerRef.current);
+      }
+      if (themeFadeTimerRef.current !== undefined) {
+        window.clearTimeout(themeFadeTimerRef.current);
+      }
+      delete document.documentElement.dataset.shScrollbarScheme;
+    };
+  }, []);
+
   const handleToggleTheme = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
+      const prev: "light" | "dark" = isDark ? "dark" : "light";
       const next: "light" | "dark" = isDark ? "light" : "dark";
       const rect = e.currentTarget.getBoundingClientRect();
       const x =
@@ -252,6 +280,11 @@ export default function App() {
         };
       };
 
+      if (scrollbarTimerRef.current !== undefined) {
+        window.clearTimeout(scrollbarTimerRef.current);
+        scrollbarTimerRef.current = undefined;
+      }
+
       // Cancel any in-flight transition cleanly so rapid consecutive toggles never tear or lag.
       if (activeViewTransitionRef.current?.skipTransition) {
         try {
@@ -264,24 +297,31 @@ export default function App() {
 
       const rootEl = document.documentElement;
       if (!docWithVT.startViewTransition || prefersReduced) {
+        if (themeFadeTimerRef.current !== undefined) {
+          window.clearTimeout(themeFadeTimerRef.current);
+          themeFadeTimerRef.current = undefined;
+        }
+        delete rootEl.dataset.shScrollbarScheme;
         rootEl.classList.add("sh-theme-switching");
         applyThemeSync();
-        if (prefersReduced) {
-          rootEl.classList.add("sh-theme-fade");
-          window.setTimeout(() => {
-            rootEl.classList.remove("sh-theme-fade");
-            rootEl.classList.remove("sh-theme-switching");
-          }, 190);
-        } else {
-          rootEl.classList.add("sh-theme-fade");
-          window.setTimeout(() => {
-            rootEl.classList.remove("sh-theme-fade");
-            rootEl.classList.remove("sh-theme-switching");
-          }, 220);
-        }
+        rootEl.classList.add("sh-theme-fade");
+        themeFadeTimerRef.current = window.setTimeout(() => {
+          themeFadeTimerRef.current = undefined;
+          rootEl.classList.remove("sh-theme-fade");
+          rootEl.classList.remove("sh-theme-switching");
+        }, prefersReduced ? 190 : 220);
         return;
       }
 
+      // Keep the native viewport scrollbar on the previous color-scheme until the
+      // circular clip-path wave physically reaches the right edge (prevents scrollbar racing).
+      const durationMs = 340;
+      const distToRightEdge = Math.max(0, window.innerWidth - x);
+      const edgeFraction = endRadius > 0 ? Math.min(1, distToRightEdge / endRadius) : 1;
+      // Approximate inverse easing for cubic-bezier(0.22, 1, 0.36, 1) (fast start).
+      const scrollbarFlipMs = Math.max(24, Math.round(durationMs * (1 - (1 - edgeFraction) ** 0.36)));
+
+      rootEl.dataset.shScrollbarScheme = prev;
       rootEl.classList.add("sh-theme-switching");
       const vt = docWithVT.startViewTransition(() => {
         applyThemeSync();
@@ -299,20 +339,31 @@ export default function App() {
               ],
             },
             {
-              duration: 340,
+              duration: durationMs,
               easing: "cubic-bezier(0.22, 1, 0.36, 1)",
               pseudoElement: "::view-transition-new(root)",
             },
           );
+          scrollbarTimerRef.current = window.setTimeout(() => {
+            scrollbarTimerRef.current = undefined;
+            if (activeViewTransitionRef.current === vt) {
+              rootEl.dataset.shScrollbarScheme = next;
+            }
+          }, scrollbarFlipMs);
         })
         .catch(() => undefined);
 
       vt.finished
         .catch(() => undefined)
         .finally(() => {
+          if (scrollbarTimerRef.current !== undefined) {
+            window.clearTimeout(scrollbarTimerRef.current);
+            scrollbarTimerRef.current = undefined;
+          }
           if (activeViewTransitionRef.current === vt) {
             activeViewTransitionRef.current = null;
             rootEl.classList.remove("sh-theme-switching");
+            delete rootEl.dataset.shScrollbarScheme;
           }
         });
     },
@@ -324,81 +375,106 @@ export default function App() {
   const [selectedGroup, setSelectedGroup] = useState<string>("__all__");
   const [search, setSearch] = useState("");
   const [detailUuid, setDetailUuid] = useState<string | null>(() => readDetailUuidFromHash());
-  const [detailSlideDir, setDetailSlideDir] = useState<"prev" | "next" | null>(null);
   const [returningHome, setReturningHome] = useState(false);
-  const [bootMode, setBootMode] = useState<"arona" | "plana" | null>(null);
-  const [bootChecked, setBootChecked] = useState(false);
-  const [greetingCycle, setGreetingCycle] = useState(0);
-  const [forceGreetingReplay, setForceGreetingReplay] = useState(false);
+  const [bootMode, setBootMode] = useState<"arona" | "plana" | null>(() => {
+    if (typeof document === "undefined") return null;
+    const pending = document.documentElement.dataset.shBootPending;
+    return pending === "arona" || pending === "plana" ? pending : null;
+  });
+  const [isInitialBoot, setIsInitialBoot] = useState<boolean>(() => {
+    if (typeof document === "undefined") return false;
+    const pending = document.documentElement.dataset.shBootPending;
+    return pending === "arona" || pending === "plana";
+  });
 
   const handleBootDone = useCallback(() => {
     setBootMode(null);
+    setIsInitialBoot(false);
   }, []);
 
-  const handleReplayBoot = useCallback(() => {
-    const nextMode: "arona" | "plana" =
-      bootTransitionSetting === "arona" || bootTransitionSetting === "plana"
-        ? bootTransitionSetting
-        : isDark
-          ? "plana"
-          : "arona";
-    setForceGreetingReplay(true);
-    setGreetingCycle((c) => c + 1);
-    setBootMode(nextMode);
-  }, [bootTransitionSetting, isDark]);
-
-  // Sync subpage state with browser hash navigation (back/forward & direct links).
+  // Sync subpage state with browser hash & history back/forward navigation.
   useEffect(() => {
-    const onHashChange = () => {
+    const onPopOrHash = () => {
       const nextUuid = readDetailUuidFromHash();
       setDetailUuid((prev) => {
         if (prev && !nextUuid) setReturningHome(true);
-        if (!prev && nextUuid) setDetailSlideDir(null);
         return nextUuid;
       });
     };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
+    window.addEventListener("hashchange", onPopOrHash);
+    window.addEventListener("popstate", onPopOrHash);
+    return () => {
+      window.removeEventListener("hashchange", onPopOrHash);
+      window.removeEventListener("popstate", onPopOrHash);
+    };
   }, []);
 
+  // Block detail route immediately for unauthenticated visitors when privacy mode is active.
+  useEffect(() => {
+    if (!loading && privacyMode && detailUuid) {
+      setDetailUuid(null);
+      if (window.location.hash.startsWith("#/node/")) {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      }
+    }
+  }, [loading, privacyMode, detailUuid]);
+
+  const activeDetailUuid = privacyMode ? null : detailUuid;
+
   const openNodeDetail = useCallback(
-    (item: NodeWithStatus, direction?: "prev" | "next") => {
-      setDetailSlideDir(direction ?? null);
+    (item: NodeWithStatus) => {
+      if (privacyMode) return;
       setReturningHome(false);
+      // Commit detail UUID synchronously so overview → detail never renders a blank gap frame.
+      setDetailUuid(item.node.uuid);
       const nextHash = `#/node/${encodeURIComponent(item.node.uuid)}`;
       if (window.location.hash !== nextHash) {
-        window.location.hash = nextHash;
-      } else {
-        setDetailUuid(item.node.uuid);
+        window.history.pushState(null, "", nextHash);
       }
-      if (!direction) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+      window.scrollTo(0, 0);
     },
-    [],
+    [privacyMode],
   );
 
   const closeNodeDetail = useCallback(() => {
     if (detailUuid) {
       setReturningHome(true);
-      setDetailSlideDir(null);
-    }
-    if (window.location.hash.startsWith("#/node/")) {
-      window.location.hash = "";
     }
     setDetailUuid(null);
+    if (window.location.hash.startsWith("#/node/")) {
+      window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
+    }
   }, [detailUuid]);
 
   const captureFlipRects = useCallback(() => {
     const container = flipContainerRef.current ?? flipListRef.current;
     if (!container) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Remove any in-flight exit ghosts before snapshotting the new layout.
+    for (const ghost of flipExitNodesRef.current) {
+      ghost.remove();
+    }
+    flipExitNodesRef.current = [];
     const map = new Map<string, DOMRect>();
-    container.querySelectorAll<HTMLElement>("[data-node-uuid]").forEach((el) => {
+    const clones = new Map<string, { clone: HTMLElement; rect: DOMRect }>();
+    const nodes = container.querySelectorAll<HTMLElement>("[data-node-uuid]");
+    // Skip expensive deep clones when filtering huge node lists.
+    const allowClones = nodes.length <= 40;
+    nodes.forEach((el) => {
       const id = el.dataset.nodeUuid;
-      if (id) map.set(id, el.getBoundingClientRect());
+      if (!id) return;
+      const rect = el.getBoundingClientRect();
+      map.set(id, rect);
+      if (allowClones) {
+        const clone = el.cloneNode(true) as HTMLElement;
+        clone.removeAttribute("data-node-uuid");
+        clone.removeAttribute("tabindex");
+        clone.setAttribute("aria-hidden", "true");
+        clones.set(id, { clone, rect });
+      }
     });
     flipRectsRef.current = map;
+    flipClonesRef.current = clones;
     shouldFlipRef.current = map.size > 0;
   }, []);
 
@@ -411,39 +487,44 @@ export default function App() {
   );
 
   const view: ViewMode = viewOverride ?? defaultView;
-  const sortKey: SortKey = sortOverride?.key ?? defaultSort;
-  const sortDir: SortDir =
-    sortOverride?.dir ?? (defaultSort === "weight" || defaultSort === "name" ? "asc" : "desc");
+  const rawSortKey: SortKey = sortOverride?.key ?? defaultSort;
+  const sortHiddenInPrivacy =
+    privacyMode && (rawSortKey === "netIn" || rawSortKey === "netOut" || rawSortKey === "uptime");
+  const sortKey: SortKey = sortHiddenInPrivacy ? "weight" : rawSortKey;
+  const sortDir: SortDir = sortHiddenInPrivacy
+    ? "asc"
+    : (sortOverride?.dir ?? (defaultSort === "weight" || defaultSort === "name" ? "asc" : "desc"));
 
-  // Keep upstream ba-click-fx enabled/disabled state and intensity synced with admin config.
+  // Keep upstream ba-click-fx enabled/disabled state and intensity synced with admin config
+  // without relying solely on a fixed timeout (avoids loading vendor JS when disabled).
   useEffect(() => {
+    const win = window as unknown as {
+      __shittimClickFxConfig?: { enabled: boolean; preset: string };
+      baEffects?: { setEnabled?: (v: boolean) => void; setPreset?: (p: string) => void };
+    };
+    win.__shittimClickFxConfig = { enabled: clickFxEnabled, preset: clickFxIntensity };
     const apply = () => {
-      const api = (
-        window as unknown as {
-          baEffects?: { setEnabled?: (v: boolean) => void; setPreset?: (p: string) => void };
-        }
-      ).baEffects;
-      api?.setPreset?.(clickFxIntensity);
-      api?.setEnabled?.(clickFxEnabled);
+      win.baEffects?.setPreset?.(clickFxIntensity);
+      win.baEffects?.setEnabled?.(clickFxEnabled);
     };
     apply();
-    const timer = window.setTimeout(apply, 350);
-    return () => window.clearTimeout(timer);
+    window.addEventListener("ba-effects-ready", apply);
+    return () => window.removeEventListener("ba-effects-ready", apply);
   }, [clickFxEnabled, clickFxIntensity]);
 
-  // Trigger optional boot transition once per session after theme settings load.
+  // Record session flag once initial boot runs, and dismiss if admin disabled bootTransition.
   useEffect(() => {
-    if (bootChecked || loading) return;
-    setBootChecked(true);
-    if (bootTransitionSetting === "off") return;
+    if (!isInitialBoot) return;
     try {
-      if (window.sessionStorage.getItem(BOOT_SESSION_KEY) === "1") return;
       window.sessionStorage.setItem(BOOT_SESSION_KEY, "1");
     } catch {
       // Ignore sessionStorage errors.
     }
-    setBootMode(bootTransitionSetting === "auto" ? (isDark ? "plana" : "arona") : bootTransitionSetting);
-  }, [bootChecked, loading, bootTransitionSetting, isDark]);
+    if (!loading && bootTransitionSetting === "off") {
+      setBootMode(null);
+      setIsInitialBoot(false);
+    }
+  }, [isInitialBoot, loading, bootTransitionSetting]);
 
   const handleSort = useCallback(
     (key: SortKey) => {
@@ -468,10 +549,17 @@ export default function App() {
       const g = item.node.group?.trim() || "未分组";
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
-    const list = Array.from(counts.entries())
-      .sort(([a], [b]) => a.localeCompare(b, "zh-CN"))
-      .map(([name, count]) => ({ name, count }));
-    return [{ name: "__all__", count: baseItems.length }, ...list];
+    const sorted = Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b, "zh-CN"));
+    const sig = `${baseItems.length}|${sorted.map(([name, count]) => `${name}:${count}`).join(",")}`;
+    if (prevGroupsRef.current.sig === sig && prevGroupsRef.current.list.length > 0) {
+      return prevGroupsRef.current.list;
+    }
+    const list = [
+      { name: "__all__", count: baseItems.length },
+      ...sorted.map(([name, count]) => ({ name, count })),
+    ];
+    prevGroupsRef.current = { sig, list };
+    return list;
   }, [baseItems]);
 
   useEffect(() => {
@@ -486,15 +574,19 @@ export default function App() {
       const g = item.node.group?.trim() || "未分组";
       if (selectedGroup !== "__all__" && g !== selectedGroup) return false;
       if (q) {
-        const hay = [
-          item.node.name,
-          item.node.group,
-          item.node.os,
-          item.node.arch,
-          item.node.tags,
-          item.node.public_remark,
-          item.node.region,
-        ]
+        const hay = (
+          privacyMode
+            ? [item.node.name, item.node.group, item.node.os, item.node.region]
+            : [
+                item.node.name,
+                item.node.group,
+                item.node.os,
+                item.node.arch,
+                item.node.tags,
+                item.node.public_remark,
+                item.node.region,
+              ]
+        )
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -531,22 +623,39 @@ export default function App() {
           return ((a.node.weight ?? 0) - (b.node.weight ?? 0)) * factor;
       }
     });
-  }, [baseItems, selectedGroup, search, sortKey, sortDir]);
+  }, [baseItems, selectedGroup, search, sortKey, sortDir, privacyMode]);
 
-  // Apply lightweight GPU-only FLIP transform when cards/rows reorder via group or sort.
+  // True GPU-only FLIP when cards/rows change via group filter or sort.
   useLayoutEffect(() => {
     if (!shouldFlipRef.current) return;
     shouldFlipRef.current = false;
     const prevRects = flipRectsRef.current;
+    const prevClones = flipClonesRef.current;
+    flipRectsRef.current = new Map();
+    flipClonesRef.current = new Map();
     const container = flipContainerRef.current ?? flipListRef.current;
     if (!container || prevRects.size === 0) return;
 
+    const containerRect = container.getBoundingClientRect();
+    const presentIds = new Set<string>();
     const moved: { el: HTMLElement; dx: number; dy: number }[] = [];
+    const entering: HTMLElement[] = [];
+
     container.querySelectorAll<HTMLElement>("[data-node-uuid]").forEach((el) => {
       const id = el.dataset.nodeUuid;
       if (!id) return;
+      presentIds.add(id);
       const prev = prevRects.get(id);
-      if (!prev) return;
+      if (!prev) {
+        el.classList.remove("sh-flip-settled");
+        el.classList.add("sh-flip-enter");
+        entering.push(el);
+        return;
+      }
+      // Surviving card: lock out sh-card-in permanently so it never blinks back to opacity 0.
+      el.classList.remove("sh-flip-enter");
+      el.classList.add("sh-flip-settled");
+      el.style.animation = "none";
       const next = el.getBoundingClientRect();
       const dx = prev.left - next.left;
       const dy = prev.top - next.top;
@@ -555,50 +664,91 @@ export default function App() {
       }
     });
 
-    if (moved.length === 0) return;
-    for (const { el, dx, dy } of moved) {
-      el.style.animation = "none";
-      el.style.transition = "none";
-      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    }
-    // Single forced read to flush inverse transforms before playing forward transition.
-    void container.getBoundingClientRect();
+    // Lightweight scale+fade out for removed items without disturbing surviving DOM layout.
+    const exiting: HTMLElement[] = [];
+    const MAX_EXIT_GHOSTS = 16;
+    prevClones.forEach(({ clone, rect }, id) => {
+      if (presentIds.has(id) || exiting.length >= MAX_EXIT_GHOSTS) return;
+      clone.classList.remove("sh-flip-enter");
+      clone.classList.add("sh-flip-exit");
+      clone.style.position = "absolute";
+      clone.style.left = `${rect.left - containerRect.left}px`;
+      clone.style.top = `${rect.top - containerRect.top}px`;
+      clone.style.width = `${rect.width}px`;
+      clone.style.height = `${rect.height}px`;
+      clone.style.margin = "0";
+      clone.style.pointerEvents = "none";
+      clone.style.animation = "none";
+      clone.style.zIndex = "0";
+      container.appendChild(clone);
+      exiting.push(clone);
+    });
+    flipExitNodesRef.current = exiting;
 
+    if (moved.length > 0) {
+      for (const { el, dx, dy } of moved) {
+        el.style.transition = "none";
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      }
+      // Single forced read to flush inverse transforms before playing forward transition.
+      void container.getBoundingClientRect();
+    }
+
+    if (flipCleanupTimerRef.current !== undefined) {
+      window.clearTimeout(flipCleanupTimerRef.current);
+      flipCleanupTimerRef.current = undefined;
+    }
     const raf = window.requestAnimationFrame(() => {
       for (const { el } of moved) {
-        el.style.transition = "transform 260ms var(--ease-ba-snappy)";
+        el.style.transition = "transform 240ms var(--ease-ba-snappy)";
         el.style.transform = "";
+      }
+      for (const ghost of exiting) {
+        ghost.style.transition = "opacity 180ms var(--ease-ba-out), transform 180ms var(--ease-ba-out)";
+        ghost.style.opacity = "0";
+        ghost.style.transform = "scale(0.94)";
       }
     });
 
-    const cleanup = window.setTimeout(() => {
+    flipCleanupTimerRef.current = window.setTimeout(() => {
       for (const { el } of moved) {
         el.style.transition = "";
         el.style.transform = "";
-        el.style.animation = "";
       }
-    }, 320);
+      for (const el of entering) {
+        el.classList.remove("sh-flip-enter");
+        el.classList.add("sh-flip-settled");
+        el.style.animation = "none";
+      }
+      for (const ghost of exiting) {
+        ghost.remove();
+      }
+      if (flipExitNodesRef.current === exiting) {
+        flipExitNodesRef.current = [];
+      }
+      flipCleanupTimerRef.current = undefined;
+    }, 280);
 
     return () => {
       window.cancelAnimationFrame(raf);
-      window.clearTimeout(cleanup);
     };
   }, [filteredItems, view]);
 
-  const detailItem: NodeWithStatus | null = useMemo(() => {
-    if (!detailUuid) return null;
-    return allItems.find((i) => i.node.uuid === detailUuid) ?? null;
-  }, [allItems, detailUuid]);
-
-  const detailNeighbors = useMemo(() => {
-    if (!detailUuid) return { prev: undefined, next: undefined };
-    const idx = allItems.findIndex((i) => i.node.uuid === detailUuid);
-    if (idx < 0) return { prev: undefined, next: undefined };
-    return {
-      prev: idx > 0 ? allItems[idx - 1] : undefined,
-      next: idx < allItems.length - 1 ? allItems[idx + 1] : undefined,
+  useEffect(() => {
+    return () => {
+      if (flipCleanupTimerRef.current !== undefined) {
+        window.clearTimeout(flipCleanupTimerRef.current);
+      }
+      for (const ghost of flipExitNodesRef.current) {
+        ghost.remove();
+      }
     };
-  }, [allItems, detailUuid]);
+  }, []);
+
+  const detailItem: NodeWithStatus | null = useMemo(() => {
+    if (!activeDetailUuid) return null;
+    return allItems.find((i) => i.node.uuid === activeDetailUuid) ?? null;
+  }, [allItems, activeDetailUuid]);
 
   const sitename = publicInfo?.sitename || "Komari Monitor";
   const subtitle =
@@ -652,18 +802,16 @@ export default function App() {
         showThemeToggle={showThemeToggle}
         isDark={isDark}
         onToggleTheme={handleToggleTheme}
-        onReplayBoot={handleReplayBoot}
         onBrandClick={closeNodeDetail}
       />
 
       <main className={`sh-main ${widthClass}`}>
-        {!loading && !error && showSummaryStrip && !detailUuid ? (
+        {!loading && !error && showSummaryStrip && !activeDetailUuid ? (
           <SummaryStrip
-            key={greetingCycle}
             items={allItems}
             lastUpdated={lastUpdated}
             ready={!bootMode}
-            forceReplay={forceGreetingReplay}
+            privacyMode={privacyMode}
           />
         ) : null}
 
@@ -685,16 +833,14 @@ export default function App() {
               重新连接
             </button>
           </div>
-        ) : detailUuid ? (
+        ) : activeDetailUuid ? (
           detailItem ? (
             <NodeDetailPage
+              key={detailItem.node.uuid}
               item={detailItem}
+              mode={mode}
               themeSettings={themeSettings}
               onBack={closeNodeDetail}
-              prevNode={detailNeighbors.prev}
-              nextNode={detailNeighbors.next}
-              onSelectNode={openNodeDetail}
-              slideDirection={detailSlideDir}
             />
           ) : (
             <div className="sh-state-box">
@@ -728,6 +874,7 @@ export default function App() {
               onChangeSort={handleSort}
               view={view}
               onChangeView={setViewOverride}
+              privacyMode={privacyMode}
             />
 
             {filteredItems.length === 0 ? (
@@ -760,6 +907,8 @@ export default function App() {
                     index={idx}
                     item={item}
                     density={density}
+                    showTags={showNodeTags}
+                    privacyMode={privacyMode}
                     themeSettings={themeSettings}
                     onSelect={openNodeDetail}
                   />
@@ -774,6 +923,8 @@ export default function App() {
                     index={idx}
                     density={density}
                     showTags={showNodeTags}
+                    privacyMode={privacyMode}
+                    themeSettings={themeSettings}
                     onSelect={openNodeDetail}
                   />
                 ))}
@@ -783,6 +934,8 @@ export default function App() {
                 items={filteredItems}
                 sortKey={sortKey}
                 sortDir={sortDir}
+                privacyMode={privacyMode}
+                themeSettings={themeSettings}
                 onChangeSort={handleSort}
                 onSelect={openNodeDetail}
               />
@@ -804,7 +957,12 @@ export default function App() {
         </footer>
       </main>
 
-      <BootTransition mode={bootMode} onDone={handleBootDone} />
+      <BootTransition
+        mode={bootMode}
+        isInitialBoot={isInitialBoot}
+        ready={!loading}
+        onDone={handleBootDone}
+      />
     </div>
   );
 }

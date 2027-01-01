@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { BgPosition, BgType } from "@/types/komari";
 
 const VIDEO_EXT_RE = /\.(mp4|webm|ogg|ogv|mov|m4v)$/i;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+const SAFE_DATA_URI_RE =
+  /^data:(?:image\/(?:png|jpe?g|webp|gif|avif|bmp|x-icon|svg\+xml)|video\/(?:mp4|webm|ogg));(?:charset=[^;,]+;)?(?:base64,|,)/i;
 
 const POSITION_MAP: Record<BgPosition, string> = {
   center: "center center",
@@ -20,15 +23,15 @@ export function clampBgNumber(value: unknown, min: number, max: number, fallback
 export function sanitizeBgUrl(raw?: string): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return null;
 
-  const lower = trimmed.toLowerCase();
-  if (lower.startsWith("data:image/") || lower.startsWith("data:video/")) {
+  if (SAFE_DATA_URI_RE.test(trimmed)) {
     return trimmed;
   }
 
+  // Allow explicit same-origin paths, but reject protocol-relative URLs (//host/path).
   if (
-    trimmed.startsWith("/") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//")) ||
     trimmed.startsWith("./") ||
     trimmed.startsWith("../")
   ) {
@@ -75,19 +78,29 @@ export function CustomBackground({
   onError,
 }: CustomBackgroundProps) {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
   const videoRef = useRef<HTMLVideoElement>(null);
   const mediaKey = `${kind}:${url}`;
   const isLoaded = loadedKey === mediaKey;
+
+  useEffect(() => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (e: MediaQueryListEvent) => setPrefersReduced(e.matches);
+    reducedMotion.addEventListener("change", onChange);
+    return () => reducedMotion.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (kind !== "video") return;
     const video = videoRef.current;
     if (!video) return;
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
     const syncPlayback = () => {
-      if (document.hidden || reducedMotion.matches) {
+      if (document.hidden || prefersReduced) {
         video.pause();
       } else {
         const playPromise = video.play();
@@ -99,16 +112,21 @@ export function CustomBackground({
 
     syncPlayback();
     document.addEventListener("visibilitychange", syncPlayback);
-    reducedMotion.addEventListener("change", syncPlayback);
 
     return () => {
       document.removeEventListener("visibilitychange", syncPlayback);
-      reducedMotion.removeEventListener("change", syncPlayback);
     };
-  }, [kind, url]);
+  }, [kind, url, prefersReduced]);
 
   const safeBlur = clampBgNumber(blur, 0, 24, 0);
-  const overlayAlpha = clampBgNumber(overlayOpacity, 0, 85, 18) / 100;
+  const configuredAlpha = clampBgNumber(overlayOpacity, 0, 85, 18) / 100;
+  // Ensure comfortable readability scrim floors in both light & dark modes while honoring higher admin overrides.
+  const lightScrimAlpha = Math.max(0.42, configuredAlpha);
+  const darkScrimAlpha = Math.max(0.56, configuredAlpha);
+  const scrimStyle = {
+    "--sh-scrim-light-alpha": lightScrimAlpha.toFixed(2),
+    "--sh-scrim-dark-alpha": darkScrimAlpha.toFixed(2),
+  } as CSSProperties;
 
   const mediaStyle: CSSProperties = {
     objectPosition: POSITION_MAP[position] ?? "center center",
@@ -128,11 +146,11 @@ export function CustomBackground({
           ref={videoRef}
           className={`sh-custom-bg__media ${isLoaded ? "is-loaded" : ""}`}
           src={url}
-          autoPlay
+          autoPlay={!prefersReduced}
           loop
           muted
           playsInline
-          preload="auto"
+          preload={prefersReduced ? "metadata" : "auto"}
           style={mediaStyle}
           onLoadedData={() => setLoadedKey(mediaKey)}
           onCanPlay={() => setLoadedKey(mediaKey)}
@@ -151,7 +169,7 @@ export function CustomBackground({
           onError={onError}
         />
       )}
-      <div className="sh-custom-bg__scrim" style={{ opacity: overlayAlpha }} />
+      <div className="sh-custom-bg__scrim" style={scrimStyle} />
     </div>
   );
 }

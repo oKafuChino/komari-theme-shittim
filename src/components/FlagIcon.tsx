@@ -49,12 +49,12 @@ interface FlagIconProps {
 }
 
 export function FlagIcon({ region, size = "md" }: FlagIconProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedCode, setFailedCode] = useState<string | null>(null);
   const code = resolveRegionCode(region);
 
   if (!region) return null;
 
-  if (!code || failed) {
+  if (!code || failedCode === code) {
     return (
       <span className="sh-flag-fallback" aria-hidden="true">
         {region}
@@ -78,7 +78,7 @@ export function FlagIcon({ region, size = "md" }: FlagIconProps) {
       className={`sh-flag-icon sh-flag-icon--${size}`}
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedCode(code)}
     />
   );
 }

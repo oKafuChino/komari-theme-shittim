@@ -106,6 +106,19 @@
         }
       },
       {
+        "key": "privacyMode",
+        "name": {
+          "zh-CN": "隐私模式（仅访客）",
+          "en": "Privacy Mode (Visitors Only)"
+        },
+        "type": "switch",
+        "default": false,
+        "help": {
+          "zh-CN": "开启后，未登录访客将隐藏管理面板按钮、节点标签、累计流量、网速、负载、运行时长与容量字节数，仅展示资源占用百分比、延迟趋势及基础标识（国旗/分组/系统），且无法进入节点详情页；已登录管理员不受影响（前端展示限制，如需后端鉴权请启用 Komari 私有站点）",
+          "en": "When enabled, unauthenticated visitors see only resource usage percentages, latency trends, and basic identity (flag/group/OS), with admin link, tags, exact values, and detail pages hidden/blocked. Logged-in admins are unaffected."
+        }
+      },
+      {
         "key": "showThemeToggle",
         "name": {
           "zh-CN": "显示明暗切换按钮",
@@ -248,6 +261,45 @@
         "help": {
           "zh-CN": "填写 Komari Ping 任务名称关键词或任务 ID（留空则自动选取）",
           "en": "Ping task name keyword or ID (leave empty to auto-pick)"
+        }
+      },
+      {
+        "key": "privacyPingTask1",
+        "name": {
+          "zh-CN": "隐私模式测试点 1",
+          "en": "Privacy Mode Test Point 1"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "隐私模式下访客看到的第 1 个延迟测试点（任务名称关键词或任务 ID）；任一隐私模式测试点非空时仅展示已匹配项且不自动补齐，三项全空则沿用上方测试点设置",
+          "en": "1st ping task shown to visitors in Privacy Mode (name keyword or ID). When any privacy test point is set, only matched items are shown with no auto-fill; if all three are empty, normal test points are reused"
+        }
+      },
+      {
+        "key": "privacyPingTask2",
+        "name": {
+          "zh-CN": "隐私模式测试点 2",
+          "en": "Privacy Mode Test Point 2"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "隐私模式下访客看到的第 2 个延迟测试点（任务名称关键词或任务 ID）；仅展示已匹配项且不自动补齐",
+          "en": "2nd ping task shown to visitors in Privacy Mode (name keyword or ID); matched items only, no auto-fill"
+        }
+      },
+      {
+        "key": "privacyPingTask3",
+        "name": {
+          "zh-CN": "隐私模式测试点 3",
+          "en": "Privacy Mode Test Point 3"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "隐私模式下访客看到的第 3 个延迟测试点（任务名称关键词或任务 ID）；仅展示已匹配项且不自动补齐",
+          "en": "3rd ping task shown to visitors in Privacy Mode (name keyword or ID); matched items only, no auto-fill"
         }
       },
       {

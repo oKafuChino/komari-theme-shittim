@@ -1,8 +1,8 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { FlagIcon } from "@/components/FlagIcon";
 import { MetricIcon } from "@/components/MetricIcon";
 import { OsIcon } from "@/components/OsIcon";
-import type { DensityMode, NodeWithStatus } from "@/types/komari";
+import type { DensityMode, NodeWithStatus, ThemeSettings } from "@/types/komari";
 import {
   formatBytesCompact,
   formatPercent,
@@ -11,29 +11,37 @@ import {
   padIndex,
   parseTags,
 } from "@/utils/format";
+import { getPrimaryPingSummary } from "@/utils/ping";
 
 interface NodeListRowProps {
   item: NodeWithStatus;
   index: number;
   density: DensityMode;
   showTags?: boolean;
+  privacyMode?: boolean;
+  themeSettings?: ThemeSettings;
   onSelect: (item: NodeWithStatus) => void;
 }
 
-export function NodeListRow({
+export const NodeListRow = memo(function NodeListRow({
   item,
   index,
   density,
   showTags = true,
+  privacyMode = false,
+  themeSettings,
   onSelect,
 }: NodeListRowProps) {
-  const { node, status } = item;
+  const { node, status, ping } = item;
   const memTotal = status.ramTotal || node.mem_total || 0;
   const diskTotal = status.diskTotal || node.disk_total || 0;
   const memPct = formatPercent(status.ramUsed, memTotal);
   const diskPct = formatPercent(status.diskUsed, diskTotal);
   const tags = parseTags(node.tags);
   const compact = density === "compact";
+  const showPing = themeSettings?.showPingTrend ?? true;
+  const pingSummary =
+    showPing && status.online ? getPrimaryPingSummary(ping, themeSettings, privacyMode) : null;
 
   const staggerMs = Math.min(index * 28, 240);
 
@@ -65,7 +73,7 @@ export function NodeListRow({
             <span className="sh-status__dot" aria-hidden="true" />
             {status.online ? "ONLINE" : "OFFLINE"}
           </span>
-          {showTags && !compact
+          {!privacyMode && showTags && !compact
             ? tags.slice(0, 3).map((tag) => (
                 <span key={tag} className="sh-tag-chip">
                   {tag}
@@ -75,7 +83,7 @@ export function NodeListRow({
         </div>
       </div>
 
-      <div className="sh-list-metrics">
+      <div className={`sh-list-metrics ${showPing ? "has-ping" : ""} ${privacyMode ? "is-privacy" : ""}`}>
         <div className="sh-list-metric">
           <span className="sh-list-metric__lbl sh-label-icon">
             <MetricIcon name="cpu" size={14} /> CPU
@@ -89,37 +97,82 @@ export function NodeListRow({
             <MetricIcon name="ram" size={14} /> RAM
           </span>
           <span className="sh-list-metric__val">
-            {status.online ? `${memPct.toFixed(0)}% · ${formatBytesCompact(status.ramUsed)}` : "—"}
-          </span>
-        </div>
-        <div className="sh-list-metric">
-          <span className="sh-list-metric__lbl sh-label-icon">
-            <MetricIcon name="net" size={14} /> NET ↓ / ↑
-          </span>
-          <span className="sh-list-metric__val">
             {status.online
-              ? `${formatSpeedCompact(status.netIn)} / ${formatSpeedCompact(status.netOut)}`
+              ? privacyMode
+                ? `${memPct.toFixed(0)}%`
+                : `${memPct.toFixed(0)}% · ${formatBytesCompact(status.ramUsed)}`
               : "—"}
           </span>
         </div>
         <div className="sh-list-metric">
           <span className="sh-list-metric__lbl sh-label-icon">
-            <MetricIcon name="disk" size={14} /> DISK / UP
+            <MetricIcon name="disk" size={14} /> DISK
           </span>
           <span className="sh-list-metric__val">
-            {diskPct.toFixed(0)}% · {status.online ? formatUptime(status.uptime) : "—"}
+            {privacyMode
+              ? status.online
+                ? `${diskPct.toFixed(0)}%`
+                : "—"
+              : `${diskPct.toFixed(0)}% · ${formatBytesCompact(status.diskUsed)}`}
           </span>
         </div>
+        {privacyMode ? null : (
+          <>
+            <div className="sh-list-metric">
+              <span className="sh-list-metric__lbl sh-label-icon">
+                <MetricIcon name="net" size={14} /> NET ↓ / ↑
+              </span>
+              <span className="sh-list-metric__val">
+                {status.online
+                  ? `${formatSpeedCompact(status.netIn)} / ${formatSpeedCompact(status.netOut)}`
+                  : "—"}
+              </span>
+            </div>
+            <div className="sh-list-metric">
+              <span className="sh-list-metric__lbl sh-label-icon">
+                <MetricIcon name="uptime" size={14} /> UP
+              </span>
+              <span className="sh-list-metric__val">
+                {status.online ? formatUptime(status.uptime) : "—"}
+              </span>
+            </div>
+          </>
+        )}
+        {showPing ? (
+          <div className="sh-list-metric sh-list-metric--ping">
+            <span className="sh-list-metric__lbl">PING</span>
+            <span
+              className={`sh-list-metric__val ${
+                pingSummary
+                  ? pingSummary.severity === "bad"
+                    ? "sh-ping-tone--bad"
+                    : pingSummary.severity === "warn"
+                      ? "sh-ping-tone--warn"
+                      : ""
+                  : ""
+              }`}
+              title={
+                pingSummary
+                  ? `${pingSummary.taskName} · ${pingSummary.label}`
+                  : undefined
+              }
+            >
+              {pingSummary ? pingSummary.label : "—"}
+            </span>
+          </div>
+        ) : null}
       </div>
 
-      <button
-        type="button"
-        className="ba-button sh-detail-btn"
-        style={{ minWidth: "74px", minHeight: "38px" }}
-        onClick={() => onSelect(item)}
-      >
-        详情
-      </button>
+      {privacyMode ? null : (
+        <button
+          type="button"
+          className="ba-button sh-detail-btn"
+          style={{ minWidth: "74px", minHeight: "38px" }}
+          onClick={() => onSelect(item)}
+        >
+          详情
+        </button>
+      )}
     </li>
   );
-}
+});

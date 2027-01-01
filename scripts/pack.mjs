@@ -9,10 +9,37 @@ const distDir = path.join(root, "dist");
 const releaseDir = path.join(root, "release");
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-const shortSlug = String(manifest.short).toLowerCase();
-const version = String(manifest.version || "0.0.0");
+const rawShort = typeof manifest.short === "string" ? manifest.short.trim() : "";
+if (!/^[A-Za-z0-9_-]+$/.test(rawShort) || rawShort.toLowerCase() === "default") {
+  console.error(`Invalid manifest.short: "${rawShort}".`);
+  process.exit(1);
+}
+const rawVersion = typeof manifest.version === "string" ? manifest.version.trim() : "0.0.0";
+if (!/^[0-9A-Za-z._+-]+$/.test(rawVersion) || rawVersion.includes("..")) {
+  console.error(`Invalid manifest.version: "${rawVersion}".`);
+  process.exit(1);
+}
+
+const shortSlug = rawShort.toLowerCase();
+const version = rawVersion;
 const zipName = `komari-theme-${shortSlug}-v${version}.zip`;
-const zipPath = path.join(releaseDir, zipName);
+const resolvedReleaseDir = path.resolve(releaseDir);
+const zipPath = path.resolve(resolvedReleaseDir, zipName);
+const relZip = path.relative(resolvedReleaseDir, zipPath);
+if (relZip.startsWith("..") || path.isAbsolute(relZip)) {
+  console.error(`Refusing to write archive outside release/: "${zipName}".`);
+  process.exit(1);
+}
+
+function resolveInsideRoot(relativeEntry) {
+  if (typeof relativeEntry !== "string" || !relativeEntry.trim()) return null;
+  if (path.isAbsolute(relativeEntry)) return null;
+  const resolvedRoot = path.resolve(root);
+  const candidate = path.resolve(resolvedRoot, relativeEntry);
+  const rel = path.relative(resolvedRoot, candidate);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  return { candidate, normalized: rel.replace(/\\/g, "/") };
+}
 
 function addDirectoryToZip(zip, sourceDir, targetPrefix) {
   const entries = fs.readdirSync(sourceDir, { withFileTypes: true });
@@ -35,10 +62,18 @@ if (
   manifest.preview.trim() !== "" &&
   !/^https?:\/\//i.test(manifest.preview)
 ) {
-  const previewPath = path.join(root, manifest.preview);
-  if (fs.existsSync(previewPath)) {
-    const normalizedPreview = manifest.preview.replace(/\\/g, "/").replace(/^\.?\//, "");
-    zip.file(normalizedPreview, fs.readFileSync(previewPath));
+  const resolved = resolveInsideRoot(manifest.preview.trim());
+  if (!resolved) {
+    console.error(`Invalid preview path (must stay inside repository root): "${manifest.preview}".`);
+    process.exit(1);
+  }
+  if (fs.existsSync(resolved.candidate)) {
+    const stat = fs.lstatSync(resolved.candidate);
+    if (!stat.isFile()) {
+      console.error(`Preview path must be a regular file: "${manifest.preview}".`);
+      process.exit(1);
+    }
+    zip.file(resolved.normalized, fs.readFileSync(resolved.candidate));
   }
 }
 

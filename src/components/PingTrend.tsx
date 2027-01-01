@@ -1,15 +1,27 @@
+import { Fragment, memo, useEffect, useMemo, type PointerEvent } from "react";
 import { Activity, WifiOff } from "lucide-react";
 import type { NodePingData, PingSample, ThemeSettings } from "@/types/komari";
-import { selectPingTasks } from "@/utils/ping";
+import { formatLatencySpaced, selectPingTasks, summarizePingWindow } from "@/utils/ping";
 
 interface PingTrendProps {
   ping?: NodePingData;
   online: boolean;
   themeSettings?: ThemeSettings;
+  privacyMode?: boolean;
   bars?: number;
 }
 
 type BarTone = "good" | "mid" | "warn" | "bad" | "empty";
+
+const TONE_FILL: Record<BarTone, string> = {
+  good: "#55c57a",
+  mid: "#84cc3b",
+  warn: "#f5a623",
+  bad: "#e05a3a",
+  empty: "var(--sh-ping-empty, #dde8f0)",
+};
+
+const TONE_ORDER: readonly BarTone[] = ["good", "mid", "warn", "bad", "empty"];
 
 function latencyTone(ms: number): BarTone {
   if (!Number.isFinite(ms) || ms < 0) return "bad";
@@ -44,9 +56,143 @@ function formatLossNumber(loss: number): string {
   return loss.toFixed(1);
 }
 
-export function PingTrend({ ping, online, themeSettings, bars = 20 }: PingTrendProps) {
+// Single rounded-rect subpath appended into a shared color path (1 <path> per color tone).
+const SLOT_W = 8.5;
+const SLOT_GAP = 2.5;
+const SLOT_STEP = SLOT_W + SLOT_GAP;
+const STRIP_H = 11;
+const PILL_R = 2.2;
+
+function roundedRectSubpath(x: number, w: number, h: number, r: number): string {
+  const x1 = x.toFixed(1);
+  const xr = (x + r).toFixed(1);
+  const xwr = (x + w - r).toFixed(1);
+  const xw = (x + w).toFixed(1);
+  const hr = (h - r).toFixed(1);
+  return `M${xr},0H${xwr}Q${xw},0 ${xw},${r}V${hr}Q${xw},${h} ${xwr},${h}H${xr}Q${x1},${h} ${x1},${hr}V${r}Q${x1},0 ${xr},0Z`;
+}
+
+// Shared zero-DOM-overhead singleton tooltip appended lazily to document.body only on hover.
+let sharedTipEl: HTMLDivElement | null = null;
+let sharedTipScrollBound = false;
+
+function hideSharedPingTooltip() {
+  if (sharedTipEl) {
+    sharedTipEl.style.visibility = "hidden";
+  }
+}
+
+function getSharedPingTooltip(): HTMLDivElement | null {
+  if (typeof document === "undefined") return null;
+  if (!sharedTipEl) {
+    const el = document.createElement("div");
+    el.className = "sh-ping-float-tooltip";
+    el.setAttribute("role", "tooltip");
+    el.style.visibility = "hidden";
+    document.body.appendChild(el);
+    sharedTipEl = el;
+  }
+  if (!sharedTipScrollBound) {
+    sharedTipScrollBound = true;
+    window.addEventListener("scroll", hideSharedPingTooltip, { passive: true, capture: true });
+    window.addEventListener("blur", hideSharedPingTooltip, { passive: true });
+  }
+  return sharedTipEl;
+}
+
+const PingStripSvg = memo(function PingStripSvg({
+  taskName,
+  slots,
+  bars,
+  lossLabel,
+}: {
+  taskName: string;
+  slots: (PingSample | null)[];
+  bars: number;
+  lossLabel: string;
+}) {
+  const viewW = bars * SLOT_STEP - SLOT_GAP;
+
+  const mergedPaths = useMemo(() => {
+    const buckets: Record<BarTone, string> = {
+      good: "",
+      mid: "",
+      warn: "",
+      bad: "",
+      empty: "",
+    };
+    for (let i = 0; i < slots.length; i++) {
+      const sample = slots[i];
+      const tone: BarTone = sample ? latencyTone(sample.value) : "empty";
+      buckets[tone] += roundedRectSubpath(i * SLOT_STEP, SLOT_W, STRIP_H, PILL_R);
+    }
+    return TONE_ORDER.filter((tone) => buckets[tone].length > 0).map((tone) => ({
+      tone,
+      d: buckets[tone],
+      fill: TONE_FILL[tone],
+    }));
+  }, [slots]);
+
+  const handlePointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    const svg = e.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const relX = Math.max(0, Math.min(0.9999, (e.clientX - rect.left) / rect.width));
+    const idx = Math.floor(relX * slots.length);
+    const sample = slots[idx];
+    const tip = getSharedPingTooltip();
+    if (!tip) return;
+
+    const timeLabel = sample ? formatBarTime(sample.ts) : "";
+    const valText = sample ? formatLatencySpaced(sample.value) : "无采样";
+    const isBad = sample ? !Number.isFinite(sample.value) || sample.value < 0 : false;
+    tip.textContent = timeLabel ? `${taskName} · ${valText} · ${timeLabel}` : `${taskName} · ${valText}`;
+    tip.classList.toggle("is-bad", isBad);
+    tip.style.visibility = "visible";
+
+    // Center tooltip over hovered pill column and clamp within viewport bounds.
+    const slotCenterX = rect.left + ((idx + 0.5) / slots.length) * rect.width;
+    const tipW = tip.offsetWidth || 168;
+    const tipH = tip.offsetHeight || 26;
+    const x = Math.max(8, Math.min(window.innerWidth - tipW - 8, Math.round(slotCenterX - tipW / 2)));
+    const aboveY = rect.top - tipH - 7;
+    const y = aboveY >= 8 ? Math.round(aboveY) : Math.round(rect.bottom + 7);
+    tip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  };
+
+  return (
+    <svg
+      className="sh-ping-svg"
+      viewBox={`0 0 ${viewW.toFixed(1)} ${STRIP_H}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`${taskName} 延迟与丢包时间轴，丢包率 ${lossLabel}%`}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={hideSharedPingTooltip}
+      onPointerCancel={hideSharedPingTooltip}
+    >
+      {mergedPaths.map((p) => (
+        <path key={p.tone} d={p.d} fill={p.fill} />
+      ))}
+    </svg>
+  );
+});
+
+export const PingTrend = memo(function PingTrend({
+  ping,
+  online,
+  themeSettings,
+  privacyMode = false,
+  bars = 28,
+}: PingTrendProps) {
   const hours = Math.max(1, Math.min(24, Math.round(Number(themeSettings?.pingHours ?? 1))));
-  const selected = selectPingTasks(ping?.tasks ?? [], themeSettings);
+  const selected = selectPingTasks(ping?.tasks ?? [], themeSettings, privacyMode);
+
+  useEffect(() => {
+    return () => {
+      hideSharedPingTooltip();
+    };
+  }, []);
 
   if (!online) {
     return (
@@ -79,87 +225,49 @@ export function PingTrend({ ping, online, themeSettings, bars = 20 }: PingTrendP
   }
 
   return (
-    <div className="sh-ping-box">
-      <div className="sh-ping-list">
-        {selected.map((task) => {
-          const slots = buildSlots(task.samples, bars);
-          const latTone = latencyTone(task.latest);
-          const losTone = lossValueTone(task.loss);
+    <div className="sh-ping-box sh-ping-box--grid">
+      {selected.map((task) => {
+        const recentSamples = task.samples.slice(-bars);
+        const slots = buildSlots(task.samples, bars);
+        // Compute displayed stats strictly from the exact sample window rendered below.
+        const win = summarizePingWindow(recentSamples, task);
+        const latTone = latencyTone(win.latest);
+        const losTone = lossValueTone(win.loss);
+        const lossLabel = formatLossNumber(win.loss);
+        const isSubMs = Number.isFinite(win.latest) && win.latest > 0 && win.latest < 1;
 
-          return (
-            <div key={task.id} className="sh-ping-item">
-              <div className="sh-ping-item__head">
-                <div className="sh-ping-col-head">
-                  <span className="sh-ping-task-name" title={task.name}>
-                    {task.name}
-                  </span>
-                  <span className="sh-ping-stat">
-                    {task.latest < 0 ? (
-                      <strong className="sh-ping-tone--bad">超时</strong>
-                    ) : (
-                      <>
-                        <strong className={`sh-ping-tone--${latTone}`}>
-                          {Math.round(task.latest)}
-                        </strong>
-                        <small>ms</small>
-                      </>
-                    )}
-                  </span>
-                </div>
-
-                <div className="sh-ping-col-head sh-ping-col-head--end">
-                  <span className="sh-ping-stat">
-                    <strong className={`sh-ping-tone--${losTone}`}>
-                      {formatLossNumber(task.loss)}
-                    </strong>
-                    <small>%</small>
-                  </span>
-                </div>
-              </div>
-
-              <div className="sh-ping-bars-grid">
-                <div className="sh-ping-strip" aria-label={`${task.name} 延迟趋势`}>
-                  {slots.map((sample, i) => {
-                    if (!sample) {
-                      return <span key={i} className="sh-ping-pill sh-ping-pill--empty" />;
-                    }
-                    const tone = latencyTone(sample.value);
-                    const timeLabel = formatBarTime(sample.ts);
-                    const tip = `${timeLabel ? `${timeLabel} · ` : ""}${
-                      sample.value < 0 ? "超时" : `${Math.round(sample.value)} ms`
-                    }`;
-                    return (
-                      <span
-                        key={i}
-                        className={`sh-ping-pill sh-ping-pill--${tone}`}
-                        title={tip}
-                      />
-                    );
-                  })}
-                </div>
-
-                <div className="sh-ping-strip" aria-label={`${task.name} 丢包状态`}>
-                  {slots.map((sample, i) => {
-                    if (!sample) {
-                      return <span key={i} className="sh-ping-pill sh-ping-pill--empty" />;
-                    }
-                    const isLost = !Number.isFinite(sample.value) || sample.value < 0;
-                    const timeLabel = formatBarTime(sample.ts);
-                    const tip = `${timeLabel ? `${timeLabel} · ` : ""}${isLost ? "丢包/超时" : "正常"}`;
-                    return (
-                      <span
-                        key={i}
-                        className={`sh-ping-pill sh-ping-pill--${isLost ? "bad" : "good"}`}
-                        title={tip}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+        return (
+          <Fragment key={task.id}>
+            <span className="sh-ping-task-name" title={task.name}>
+              {task.name}
+            </span>
+            {!Number.isFinite(win.latest) ? (
+              <strong className="sh-ping-stat-lat">—</strong>
+            ) : win.latest < 0 ? (
+              <strong className="sh-ping-stat-lat sh-ping-tone--bad">超时</strong>
+            ) : (
+              <strong
+                className={`sh-ping-stat-lat sh-ping-tone--${latTone}`}
+                data-unit=" ms"
+              >
+                {isSubMs ? "<1" : Math.round(win.latest)}
+              </strong>
+            )}
+            <strong
+              className={`sh-ping-stat-loss sh-ping-tone--${losTone}`}
+              data-unit="%"
+            >
+              {lossLabel}
+            </strong>
+            <PingStripSvg
+              taskName={task.name}
+              slots={slots}
+              bars={bars}
+              lossLabel={lossLabel}
+            />
+          </Fragment>
+        );
+      })}
     </div>
   );
-}
+});
