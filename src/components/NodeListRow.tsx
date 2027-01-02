@@ -50,7 +50,7 @@ export const NodeListRow = memo(function NodeListRow({
       data-node-uuid={node.uuid}
       className={`ba-content-row ba-content-row--accent sh-list-row ${
         compact ? "sh-list-row--compact" : ""
-      } ${status.online ? "" : "sh-list-row--offline"}`}
+      } ${status.online ? "" : "sh-list-row--offline"} ${privacyMode ? "is-privacy" : ""}`}
       style={{ "--sh-stagger-delay": `${staggerMs}ms` } as CSSProperties}
     >
       <div className="ba-content-row__code sh-list-code" aria-hidden="true">
@@ -70,7 +70,6 @@ export const NodeListRow = memo(function NodeListRow({
           <span
             className={`sh-status ${status.online ? "sh-status--online" : "sh-status--offline"}`}
           >
-            <span className="sh-status__dot" aria-hidden="true" />
             {status.online ? "ONLINE" : "OFFLINE"}
           </span>
           {!privacyMode && showTags && !compact

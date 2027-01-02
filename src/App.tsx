@@ -43,6 +43,7 @@ import { formatPercent } from "@/utils/format";
 
 const BOOT_SESSION_KEY = "shittim-boot-seen-v1";
 const THEME_STORAGE_KEY = "shittim-color-mode-v1";
+const MOBILE_BG_MEDIA_QUERY = "(max-width: 768px)";
 
 function readDetailUuidFromHash(): string | null {
   if (typeof window === "undefined") return null;
@@ -120,6 +121,10 @@ export default function App() {
     themeSettings?.bgType === "image" || themeSettings?.bgType === "video"
       ? themeSettings.bgType
       : "auto";
+  const bgMobileType: BgType =
+    themeSettings?.bgMobileType === "image" || themeSettings?.bgMobileType === "video"
+      ? themeSettings.bgMobileType
+      : "auto";
   const bgPosition: BgPosition =
     themeSettings?.bgPosition === "top" ||
     themeSettings?.bgPosition === "bottom" ||
@@ -127,6 +132,14 @@ export default function App() {
     themeSettings?.bgPosition === "right"
       ? themeSettings.bgPosition
       : "center";
+  const bgMobilePosition: BgPosition =
+    themeSettings?.bgMobilePosition === "top" ||
+    themeSettings?.bgMobilePosition === "bottom" ||
+    themeSettings?.bgMobilePosition === "left" ||
+    themeSettings?.bgMobilePosition === "right" ||
+    themeSettings?.bgMobilePosition === "center"
+      ? themeSettings.bgMobilePosition
+      : bgPosition;
   const bgOverlayOpacity = clampBgNumber(themeSettings?.bgOverlayOpacity, 0, 85, 18);
   const bgBlur = clampBgNumber(themeSettings?.bgBlur, 0, 24, 0);
   const bgCardAlpha = clampBgNumber(themeSettings?.bgCardOpacity, 40, 100, 88) / 100;
@@ -137,12 +150,23 @@ export default function App() {
     () => sanitizeBgUrl(themeSettings?.bgDarkUrl),
     [themeSettings?.bgDarkUrl],
   );
+  const mobileBgUrl = useMemo(
+    () => sanitizeBgUrl(themeSettings?.bgMobileUrl),
+    [themeSettings?.bgMobileUrl],
+  );
+  const mobileDarkBgUrl = useMemo(
+    () => sanitizeBgUrl(themeSettings?.bgMobileDarkUrl),
+    [themeSettings?.bgMobileDarkUrl],
+  );
   const [failedBgUrls, setFailedBgUrls] = useState<string[]>([]);
 
   useEffect(() => {
     setFailedBgUrls([]);
-  }, [lightBgUrl, darkBgUrl, bgType]);
+  }, [lightBgUrl, darkBgUrl, mobileBgUrl, mobileDarkBgUrl, bgType, bgMobileType]);
 
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia(MOBILE_BG_MEDIA_QUERY).matches : false,
+  );
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -156,6 +180,13 @@ export default function App() {
       return null;
     }
   });
+
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_BG_MEDIA_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -174,28 +205,62 @@ export default function App() {
           : false;
 
   const bgCandidates = useMemo(() => {
-    const ordered = isDark ? [darkBgUrl, lightBgUrl] : [lightBgUrl];
-    const unique: string[] = [];
+    const ordered: { url: string | null; mediaType: BgType }[] = isMobileViewport
+      ? isDark
+        ? [
+            { url: mobileDarkBgUrl, mediaType: bgMobileType },
+            { url: mobileBgUrl, mediaType: bgMobileType },
+            { url: darkBgUrl, mediaType: bgType },
+            { url: lightBgUrl, mediaType: bgType },
+          ]
+        : [
+            { url: mobileBgUrl, mediaType: bgMobileType },
+            { url: lightBgUrl, mediaType: bgType },
+          ]
+      : isDark
+        ? [
+            { url: darkBgUrl, mediaType: bgType },
+            { url: lightBgUrl, mediaType: bgType },
+          ]
+        : [{ url: lightBgUrl, mediaType: bgType }];
+
+    const unique: { url: string; kind: "image" | "video"; key: string }[] = [];
+    const seen = new Set<string>();
     for (const candidate of ordered) {
-      if (candidate && !unique.includes(candidate)) unique.push(candidate);
+      if (!candidate.url) continue;
+      const kind = detectBgMediaKind(candidate.url, candidate.mediaType);
+      const key = `${kind}:${candidate.url}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push({ url: candidate.url, kind, key });
+      }
     }
     return unique;
-  }, [isDark, lightBgUrl, darkBgUrl]);
+  }, [
+    isMobileViewport,
+    isDark,
+    lightBgUrl,
+    darkBgUrl,
+    mobileBgUrl,
+    mobileDarkBgUrl,
+    bgType,
+    bgMobileType,
+  ]);
 
-  const activeBgUrl = useMemo(
-    () => bgCandidates.find((u) => !failedBgUrls.includes(u)) ?? null,
+  const activeBg = useMemo(
+    () => bgCandidates.find((c) => !failedBgUrls.includes(c.key)) ?? null,
     [bgCandidates, failedBgUrls],
   );
-  const activeBgKind = useMemo(
-    () => (activeBgUrl ? detectBgMediaKind(activeBgUrl, bgType) : null),
-    [activeBgUrl, bgType],
-  );
+  const activeBgUrl = activeBg?.url ?? null;
+  const activeBgKind = activeBg?.kind ?? null;
+  const activeBgKey = activeBg?.key ?? null;
+  const activeBgPosition = isMobileViewport ? bgMobilePosition : bgPosition;
   const hasCustomBg = Boolean(activeBgUrl && activeBgKind);
 
   const handleBgError = useCallback(() => {
-    if (!activeBgUrl) return;
-    setFailedBgUrls((prev) => (prev.includes(activeBgUrl) ? prev : [...prev, activeBgUrl]));
-  }, [activeBgUrl]);
+    if (!activeBgKey) return;
+    setFailedBgUrls((prev) => (prev.includes(activeBgKey) ? prev : [...prev, activeBgKey]));
+  }, [activeBgKey]);
 
   const activeViewTransitionRef = useRef<{ skipTransition?: () => void } | null>(null);
   const themeFadeTimerRef = useRef<number | undefined>(undefined);
@@ -788,7 +853,7 @@ export default function App() {
           kind={activeBgKind}
           overlayOpacity={bgOverlayOpacity}
           blur={bgBlur}
-          position={bgPosition}
+          position={activeBgPosition}
           onError={handleBgError}
         />
       ) : null}

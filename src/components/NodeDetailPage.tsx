@@ -554,7 +554,6 @@ export function NodeDetailPage({
                 <span
                   className={`sh-status ${status.online ? "sh-status--online" : "sh-status--offline"}`}
                 >
-                  <span className="sh-status__dot" aria-hidden="true" />
                   {status.online ? "ONLINE" : "OFFLINE"}
                 </span>
                 {node.group ? <span className="ba-tag">{node.group}</span> : null}

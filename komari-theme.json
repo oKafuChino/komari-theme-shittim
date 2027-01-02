@@ -555,6 +555,67 @@
           "zh-CN": "启用自定义背景时是否继续叠加内置浅蓝几何呼吸纹层（默认关闭以免画面发灰）",
           "en": "Keep the subtle breathing polygon light overlay on top of the custom background"
         }
+      },
+      {
+        "name": {
+          "zh-CN": "移动端自定义背景",
+          "en": "Mobile Custom Background"
+        },
+        "type": "title"
+      },
+      {
+        "key": "bgMobileType",
+        "name": {
+          "zh-CN": "移动端背景类型",
+          "en": "Mobile Background Type"
+        },
+        "type": "select",
+        "options": "auto,image,video",
+        "default": "auto",
+        "help": {
+          "zh-CN": "仅作用于下方移动端背景地址：auto 自动识别图片或视频；无后缀视频直链请手动设为 video",
+          "en": "Applies to Mobile Background URLs only: auto detects image/video; set video explicitly for extensionless links"
+        }
+      },
+      {
+        "key": "bgMobileUrl",
+        "name": {
+          "zh-CN": "移动端自定义背景地址",
+          "en": "Mobile Custom Background URL"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "手机/窄屏（≤ 768px）专用图片或视频地址（支持 HTTP(S)、站内相对路径或 data URI）；留空则沿用上方自定义背景地址",
+          "en": "Optional image/video URL for mobile viewports (≤ 768px); falls back to Custom Background URL"
+        }
+      },
+      {
+        "key": "bgMobileDarkUrl",
+        "name": {
+          "zh-CN": "移动端暗色背景地址",
+          "en": "Mobile Dark Mode Background URL"
+        },
+        "type": "string",
+        "default": "",
+        "help": {
+          "zh-CN": "手机/窄屏在普拉娜暗色模式下使用的图片或视频地址（可选）；留空则依次回退至移动端背景、暗色背景或自定义背景地址",
+          "en": "Optional image/video URL for mobile dark mode (≤ 768px); falls back to Mobile URL, Dark URL, then Custom Background URL"
+        }
+      },
+      {
+        "key": "bgMobilePosition",
+        "name": {
+          "zh-CN": "移动端背景对齐位置",
+          "en": "Mobile Background Position"
+        },
+        "type": "select",
+        "options": "auto,center,top,bottom,left,right",
+        "default": "auto",
+        "help": {
+          "zh-CN": "手机/窄屏裁剪对齐基准：auto 跟随上方背景对齐位置；竖屏壁纸可单独指定 top / center 等",
+          "en": "Focal alignment on mobile viewports (≤ 768px); auto inherits Background Position"
+        }
       }
     ]
   }

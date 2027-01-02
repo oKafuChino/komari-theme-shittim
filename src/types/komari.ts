@@ -7,6 +7,7 @@ export type BootTransitionMode = "auto" | "arona" | "plana" | "off";
 export type ClickFxIntensity = "whisper" | "subtle" | "standard";
 export type BgType = "auto" | "image" | "video";
 export type BgPosition = "center" | "top" | "bottom" | "left" | "right";
+export type BgMobilePosition = "auto" | BgPosition;
 export type SortKey = "weight" | "name" | "cpu" | "ram" | "disk" | "netIn" | "netOut" | "uptime";
 export type SortDir = "asc" | "desc";
 
@@ -49,6 +50,10 @@ export interface ThemeSettings {
   bgBlur?: number;
   bgCardOpacity?: number;
   bgKeepPolygons?: boolean;
+  bgMobileType?: BgType;
+  bgMobileUrl?: string;
+  bgMobileDarkUrl?: string;
+  bgMobilePosition?: BgMobilePosition;
   [key: string]: unknown;
 }
 

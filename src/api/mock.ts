@@ -50,6 +50,10 @@ export const MOCK_PUBLIC_INFO: KomariPublicInfo = {
     bgBlur: 0,
     bgCardOpacity: 88,
     bgKeepPolygons: false,
+    bgMobileType: "auto",
+    bgMobileUrl: "",
+    bgMobileDarkUrl: "",
+    bgMobilePosition: "auto",
   },
 };
 

@@ -150,8 +150,11 @@ export function CustomBackground({
           loop
           muted
           playsInline
+          disablePictureInPicture
+          disableRemotePlayback
           preload={prefersReduced ? "metadata" : "auto"}
           style={mediaStyle}
+          onLoadedMetadata={() => setLoadedKey(mediaKey)}
           onLoadedData={() => setLoadedKey(mediaKey)}
           onCanPlay={() => setLoadedKey(mediaKey)}
           onError={onError}

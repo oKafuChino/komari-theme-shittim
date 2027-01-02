@@ -203,8 +203,14 @@ export const NodeCard = memo(function NodeCard({
             {formatSpeedCompact(status.online ? status.netOut : 0)}
           </span>
           <span className="sh-uptime-inline" title="运行时长">
-            <MetricIcon name="uptime" size={14} />
+            <MetricIcon name="uptime" size={17} />
             {status.online ? formatUptime(status.uptime) : "—"}
+          </span>
+          <span className="sh-net-in sh-net-arrow--down sh-net-total" title="累计下行流量">
+            {formatBytes(status.netTotalDown, 1)}
+          </span>
+          <span className="sh-net-out sh-net-arrow--up sh-net-total" title="累计上行流量">
+            {formatBytes(status.netTotalUp, 1)}
           </span>
         </div>
       )}

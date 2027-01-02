@@ -134,6 +134,7 @@ const PingStripSvg = memo(function PingStripSvg({
   }, [slots]);
 
   const handlePointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === "touch") return;
     const svg = e.currentTarget;
     const rect = svg.getBoundingClientRect();
     if (rect.width <= 0) return;

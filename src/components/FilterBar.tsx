@@ -46,6 +46,11 @@ export function FilterBar({
   const sortRef = useRef<HTMLDivElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<Map<string, HTMLLabelElement>>(new Map());
+  const chipMountRef = useRef(false);
+  const [scrollFade, setScrollFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
   const [chipPill, setChipPill] = useState<{
     x: number;
     y: number;
@@ -83,21 +88,58 @@ export function FilterBar({
     [selectedGroup],
   );
 
+  const updateScrollFade = useCallback(() => {
+    const container = groupsRef.current;
+    if (!container) return;
+    const maxScroll = container.scrollWidth - container.clientWidth;
+    const left = maxScroll > 2 && container.scrollLeft > 4;
+    const right = maxScroll > 2 && container.scrollLeft < maxScroll - 4;
+    setScrollFade((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
+
   useLayoutEffect(() => {
     measureChipPill(true);
-  }, [measureChipPill, groups]);
+    updateScrollFade();
+  }, [measureChipPill, updateScrollFade, groups]);
+
+  useEffect(() => {
+    if (!chipMountRef.current) {
+      chipMountRef.current = true;
+      return;
+    }
+    const container = groupsRef.current;
+    const target = chipRefs.current.get(selectedGroup);
+    if (!container || !target || container.scrollWidth <= container.clientWidth + 2) return;
+    const targetLeft = target.offsetLeft;
+    const targetRight = targetLeft + target.offsetWidth;
+    const viewLeft = container.scrollLeft;
+    const viewRight = viewLeft + container.clientWidth;
+    if (targetLeft < viewLeft + 16) {
+      container.scrollTo({ left: Math.max(0, targetLeft - 16), behavior: "smooth" });
+    } else if (targetRight > viewRight - 16) {
+      container.scrollTo({
+        left: targetRight - container.clientWidth + 16,
+        behavior: "smooth",
+      });
+    }
+  }, [selectedGroup]);
 
   useEffect(() => {
     const container = groupsRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measureChipPill(false));
+    const ro = new ResizeObserver(() => {
+      measureChipPill(false);
+      updateScrollFade();
+    });
     ro.observe(container);
     return () => ro.disconnect();
-  }, [measureChipPill]);
+  }, [measureChipPill, updateScrollFade]);
 
   useEffect(() => {
     if (!sortOpen) return;
-    const onDocClick = (e: MouseEvent) => {
+    const onDocPointerDown = (e: PointerEvent) => {
       if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
         setSortOpen(false);
       }
@@ -105,10 +147,10 @@ export function FilterBar({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSortOpen(false);
     };
-    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("pointerdown", onDocPointerDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("pointerdown", onDocPointerDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [sortOpen]);
@@ -124,9 +166,12 @@ export function FilterBar({
     <div className="sh-toolbar" role="region" aria-label="筛选与视图工具栏">
       <div
         ref={groupsRef}
-        className="sh-chip-row sh-toolbar__groups"
+        className={`sh-chip-row sh-toolbar__groups ${scrollFade.left ? "is-scroll-left" : ""} ${
+          scrollFade.right ? "is-scroll-right" : ""
+        }`}
         role="group"
         aria-label="按分组筛选"
+        onScroll={updateScrollFade}
       >
         <span
           aria-hidden="true"
@@ -206,7 +251,7 @@ export function FilterBar({
             <input
               type="search"
               className="ba-input sh-search-input"
-              placeholder={privacyMode ? "搜索节点 / 分组 / 系统" : "搜索节点 / 标签 / 系统"}
+              placeholder={privacyMode ? "搜索节点/分组/系统" : "搜索节点/标签/系统"}
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               aria-label="搜索节点"

@@ -136,6 +136,7 @@ export const HistoryChart = memo(function HistoryChart({
   const tipSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const hoverRafRef = useRef<number>(0);
+  const lastPointerTypeRef = useRef<string>("");
 
   const [width, setWidth] = useState(520);
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
@@ -155,15 +156,33 @@ export const HistoryChart = memo(function HistoryChart({
     return () => ro.disconnect();
   }, []);
 
+  const hideHover = () => {
+    if (hoverRafRef.current) {
+      window.cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = 0;
+    }
+    pendingPointerRef.current = null;
+    svgRectRef.current = null;
+    if (hoverLayerRef.current) hoverLayerRef.current.style.visibility = "hidden";
+    dotRefs.current.forEach((dot) => dot.setAttribute("visibility", "hidden"));
+    if (tooltipRef.current) tooltipRef.current.style.visibility = "hidden";
+  };
+
   useEffect(() => {
-    const invalidate = () => {
+    const onScroll = () => {
+      svgRectRef.current = null;
+      if (lastPointerTypeRef.current === "touch") {
+        hideHover();
+      }
+    };
+    const onResize = () => {
       svgRectRef.current = null;
     };
-    window.addEventListener("scroll", invalidate, { passive: true, capture: true });
-    window.addEventListener("resize", invalidate, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
-      window.removeEventListener("scroll", invalidate, { capture: true });
-      window.removeEventListener("resize", invalidate);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onResize);
       if (hoverRafRef.current) {
         window.cancelAnimationFrame(hoverRafRef.current);
         hoverRafRef.current = 0;
@@ -375,18 +394,6 @@ export const HistoryChart = memo(function HistoryChart({
     tipSizeRef.current = { w: 0, h: 0 };
   }, [series]);
 
-  const hideHover = () => {
-    if (hoverRafRef.current) {
-      window.cancelAnimationFrame(hoverRafRef.current);
-      hoverRafRef.current = 0;
-    }
-    pendingPointerRef.current = null;
-    svgRectRef.current = null;
-    if (hoverLayerRef.current) hoverLayerRef.current.style.visibility = "hidden";
-    dotRefs.current.forEach((dot) => dot.setAttribute("visibility", "hidden"));
-    if (tooltipRef.current) tooltipRef.current.style.visibility = "hidden";
-  };
-
   const handlePointerEnter = () => {
     if (svgRef.current) {
       svgRectRef.current = svgRef.current.getBoundingClientRect();
@@ -484,7 +491,8 @@ export const HistoryChart = memo(function HistoryChart({
       const tipH = tipSizeRef.current.h;
       const gap = 12;
       const canPlaceRight = snapX + gap + tipW <= width - padRight + 6;
-      const tipX = canPlaceRight ? snapX + gap : Math.max(4, snapX - gap - tipW);
+      const rawTipX = canPlaceRight ? snapX + gap : snapX - gap - tipW;
+      const tipX = Math.max(4, Math.min(width - tipW - 4, rawTipX));
       const rawY = coords.clientY - rect.top - tipH / 2;
       const tipY = Math.max(PAD_TOP, Math.min(height - PAD_BOTTOM - tipH, rawY));
       tip.style.transform = `translate3d(${Math.round(tipX)}px, ${Math.round(tipY)}px, 0)`;
@@ -492,8 +500,21 @@ export const HistoryChart = memo(function HistoryChart({
     }
   };
 
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!metrics || e.pointerType !== "touch") return;
+    lastPointerTypeRef.current = e.pointerType;
+    if (svgRef.current) {
+      svgRectRef.current = svgRef.current.getBoundingClientRect();
+    }
+    pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+    if (!hoverRafRef.current) {
+      hoverRafRef.current = window.requestAnimationFrame(flushHover);
+    }
+  };
+
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!metrics) return;
+    lastPointerTypeRef.current = e.pointerType;
     pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
     if (!hoverRafRef.current) {
       hoverRafRef.current = window.requestAnimationFrame(flushHover);
@@ -547,6 +568,7 @@ export const HistoryChart = memo(function HistoryChart({
         className="sh-chart-canvas"
         style={{ height }}
         onPointerEnter={metrics ? handlePointerEnter : undefined}
+        onPointerDown={metrics ? handlePointerDown : undefined}
         onPointerMove={metrics ? handlePointerMove : undefined}
         onPointerLeave={hideHover}
         onPointerCancel={hideHover}
